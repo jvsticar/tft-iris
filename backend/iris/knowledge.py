@@ -85,6 +85,8 @@ class Knowledge:
         s, m = self._static.get(), self._meta.get()
         return {
             "set": (s or {}).get("set"),
+            "source": (s or {}).get("source", "cdragon"),
+            "traits_pending": (s or {}).get("source") == "ddragon" and not (s or {}).get("traits_inferred"),
             "has_static": s is not None,
             "has_meta": m is not None,
             "patches": (m or {}).get("patches"),

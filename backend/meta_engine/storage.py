@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -64,6 +64,9 @@ class Board:
     augments: list[str]
     traits: list[dict[str, Any]]
     units: list[dict[str, Any]]  # {"id", "star", "items"}
+    # Every trait on the board including inactive ones (stored since the Data Dragon fallback;
+    # older rows only have active traits). Used to work out champion traits for new sets.
+    all_traits: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Store:
@@ -119,7 +122,7 @@ class Store:
             traits = [
                 {"id": t["name"], "units": t.get("num_units", 0), "style": t.get("style", 0),
                  "tier": t.get("tier_current", 0), "tiers": t.get("tier_total", 0)}
-                for t in p.get("traits", []) if t.get("tier_current", 0) > 0
+                for t in p.get("traits", [])
             ]
             self.db.execute(
                 "INSERT OR REPLACE INTO boards VALUES (?,?,?,?,?,?,?,?,?)",
@@ -159,8 +162,9 @@ class Store:
             sql += " AND m.set_core_name=?"
             args.append(set_core_name)
         for r in self.db.execute(sql, args):
+            traits = json.loads(r[7])
             yield Board(r[0], r[1], r[2], r[3] or 0, r[4] or 0, r[5] or 0,
-                        json.loads(r[6]), json.loads(r[7]), json.loads(r[8]))
+                        json.loads(r[6]), [t for t in traits if t.get("tier", 0) > 0], json.loads(r[8]), traits)
 
     def counts(self) -> dict[str, int]:
         return {t: self.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]

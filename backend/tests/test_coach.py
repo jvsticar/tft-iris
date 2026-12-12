@@ -302,8 +302,12 @@ def fake_raw():
 
 
 def test_game_set_choice(tmp_path, monkeypatch):
-    from meta_engine import pipeline, static_data
+    from meta_engine import ddragon, pipeline, static_data
     monkeypatch.setattr(static_data, "download_raw", lambda channel="latest": fake_raw())
+
+    def offline(*a, **k):
+        raise OSError("offline")
+    monkeypatch.setattr(ddragon, "download", offline)
     s = Settings(api_key=None)
     s.data_dir = tmp_path
     assert pipeline.refresh_static(s, log=lambda *_: None)["set"] == "TFTSet19"   # newest by default

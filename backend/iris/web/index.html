@@ -393,6 +393,7 @@ function refreshStatus() { return fetch("/api/status").then(r => r.json()).then(
   $("dataStatus").textContent = !s.has_static ? "No game data yet."
     : !s.has_meta ? `${setLabel(s.set)} game data. No tier list yet: add a Riot key and update.`
     : `${setLabel(s.set)}, patch ${s.patches.join(", ")}: ${Number(s.matches).toLocaleString()} games, ${s.comps} comps. Updated ${new Date(s.generated_at * 1000).toLocaleString()}.`;
+  if (s.traits_pending) $("dataStatus").textContent += " Champion traits aren't published for this set yet: IRIS works them out from ranked games on the next update (needs a Riot key).";
   $("gear").style.display = s.app ? "" : "none";
   return s;
 }).catch(() => { $("status").textContent = "offline"; }); }
