@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Callable
 
 from . import export, static_data
@@ -16,7 +17,14 @@ Log = Callable[[str], None]
 def refresh_static(settings: Settings, set_name: str | None = None, log: Log = print) -> dict:
     log("Downloading game data from Community Dragon…")
     raw = static_data.download_raw(settings.cdragon_channel)
-    mutator = set_name or static_data.standard_sets(raw)[0]
+    catalog = static_data.set_catalog(raw)
+    settings.sets_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.sets_path.write_text(json.dumps(catalog, indent=1, ensure_ascii=False), encoding="utf-8")
+    known = [s["mutator"] for s in catalog]
+    mutator = set_name or settings.game_set or known[0]
+    if settings.game_set and not set_name and settings.game_set not in known:
+        log(f"{settings.game_set} isn't in the game files yet; using {known[0]}.")
+        mutator = known[0]
     static = static_data.build_static(raw, mutator, settings.cdragon_channel)
     static_data.save(static, settings.static_path)
     log(f"{mutator}: {len(static['champions'])} champions, {len(static['traits'])} traits, "
@@ -55,7 +63,7 @@ def update(settings: Settings, set_name: str | None = None, patch: str | None = 
            log: Log = print) -> dict:
     static = refresh_static(settings, set_name, log)
     crawl(settings, log)
-    if not set_name:
+    if not set_name and not settings.game_set:
         # The newest set in the game files can be test-server-only content. Trust what real
         # ranked games are being played on.
         store = Store(settings.db_path)

@@ -42,6 +42,20 @@ def standard_sets(raw: dict[str, Any]) -> list[str]:
     return sorted(set(found), key=lambda m: int(_STANDARD_SET.match(m).group(1)), reverse=True)
 
 
+def set_catalog(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """The standard sets in the game files, newest first, with a few names to recognise them by."""
+    out = []
+    for mutator in standard_sets(raw):
+        s = next(x for x in raw["setData"] if x["mutator"] == mutator)
+        champs = [c for c in s["champions"] if c.get("traits") and c.get("cost")]
+        champs.sort(key=lambda c: -c["cost"])
+        out.append({"mutator": mutator, "number": s.get("number"),
+                    "champions": [c["name"] for c in champs[:6]],
+                    "traits": [t["name"] for t in s.get("traits", [])
+                               if len(t.get("effects", [])) > 1][:6]})
+    return out
+
+
 def _item_kind(api_name: str, item: dict[str, Any], components: set[str]) -> str:
     tags = item.get("tags") or []
     comp = item.get("composition") or []

@@ -286,3 +286,36 @@ def test_coach_and_overlay_endpoints(kb, tmp_path):  # noqa: F811
         assert post("/api/games/sync", {})["started"] in (True, False)
     finally:
         server.shutdown()
+
+
+# ------------------------------------------------------------- set choice
+
+def fake_raw():
+    def set_(n, champ):
+        return {"mutator": f"TFTSet{n}", "number": n, "name": f"Set{n}",
+                "champions": [{"apiName": f"TFT{n}_{champ}", "name": champ, "cost": 3, "traits": ["A"], "stats": {}}],
+                "traits": [{"apiName": f"TFT{n}_A", "name": "A", "effects": [{"minUnits": 2, "maxUnits": 3, "style": 1},
+                                                                            {"minUnits": 4, "maxUnits": 9, "style": 3}]}],
+                "items": [], "augments": []}
+    return {"items": [], "setData": [set_(18, "Gromp"), set_(19, "Newbie"), {"mutator": "TFTSet19_PAIRS", "number": 19,
+                                                                           "name": "x", "champions": [], "traits": []}]}
+
+
+def test_game_set_choice(tmp_path, monkeypatch):
+    from meta_engine import pipeline, static_data
+    monkeypatch.setattr(static_data, "download_raw", lambda channel="latest": fake_raw())
+    s = Settings(api_key=None)
+    s.data_dir = tmp_path
+    assert pipeline.refresh_static(s, log=lambda *_: None)["set"] == "TFTSet19"   # newest by default
+    catalog = json.loads(s.sets_path.read_text())
+    assert [c["mutator"] for c in catalog] == ["TFTSet19", "TFTSet18"] and catalog[1]["champions"] == ["Gromp"]
+    s.game_set = "TFTSet18"
+    assert pipeline.refresh_static(s, log=lambda *_: None)["set"] == "TFTSet18"
+    s.game_set = "TFTSet20"  # not in the files yet: fall back to the newest
+    assert pipeline.refresh_static(s, log=lambda *_: None)["set"] == "TFTSet19"
+
+    store = ConfigStore(tmp_path / "settings.json")
+    assert store.update({"game_set": "TFTSet18"}) == ["game_set"]
+    assert store.meta_settings().game_set == "TFTSet18"
+    with pytest.raises(ValueError):
+        store.update({"game_set": "../etc"})

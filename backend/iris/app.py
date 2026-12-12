@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from typing import Any
 
@@ -117,13 +118,21 @@ def build(config: ConfigStore) -> App:
     return App(config, iris, updater, library, coach, watcher, overlay, AppUpdater())
 
 
+def _older_than(path, hours: float) -> bool:
+    try:
+        return time.time() - path.stat().st_mtime > hours * 3600
+    except OSError:
+        return True
+
+
 def auto_update(app: App) -> None:
     status = app.iris.kb.status()
     config = app.config
     if config.config.riot_api_key and config.config.auto_update and app.updater.needs_update(status["generated_at"]):
         app.updater.start()
-    elif not status["has_static"]:
-        app.updater.start(static_only=True)  # champion/item lookups work without a Riot key
+    elif not status["has_static"] or _older_than(app.iris.kb.settings.static_path, hours=20):
+        # Champion/item data works without a Riot key; refresh it daily so new patches and sets show up.
+        app.updater.start(static_only=True)
     if config.config.riot_api_key and config.config.riot_id:
         app.coach.sync_in_background()
 

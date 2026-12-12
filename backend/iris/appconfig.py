@@ -7,6 +7,7 @@ The keys never leave your PC except in requests to the service they belong to.
 from __future__ import annotations
 
 import json
+import re
 import os
 import threading
 from dataclasses import asdict, dataclass, fields
@@ -37,6 +38,7 @@ class AppConfig:
     voice_name: str = ""
     pinned_comp: str = ""        # comp shown on the overlay
     overlay_opacity: float = 0.92
+    game_set: str = ""           # "" = automatic, else e.g. "TFTSet18"
 
 
 def _mask(key: str) -> str:
@@ -85,6 +87,13 @@ class ConfigStore:
             if key in changes and bool(changes[key]) != getattr(self.config, key):
                 setattr(self.config, key, bool(changes[key]))
                 changed.append(key)
+        if "game_set" in changes and isinstance(changes["game_set"], str):
+            value = changes["game_set"].strip()
+            if value and not re.fullmatch(r"TFTSet\d+", value):
+                raise ValueError("Unknown set")
+            if value != self.config.game_set:
+                self.config.game_set = value
+                changed.append("game_set")
         for key, limit in (("riot_id", 40), ("voice_name", 120), ("pinned_comp", 120)):
             if key in changes and isinstance(changes[key], str):
                 value = changes[key].strip()[:limit]
@@ -116,7 +125,7 @@ class ConfigStore:
             "auto_update": c.auto_update,
             "riot_id": c.riot_id, "auto_detect": c.auto_detect, "auto_overlay": c.auto_overlay,
             "voice": c.voice, "voice_name": c.voice_name, "pinned_comp": c.pinned_comp,
-            "overlay_opacity": c.overlay_opacity,
+            "overlay_opacity": c.overlay_opacity, "game_set": c.game_set,
             "servers": SERVERS,
         }
 
@@ -124,4 +133,5 @@ class ConfigStore:
         s = base or Settings()
         s.api_key = self.config.riot_api_key or s.api_key
         s.platform = self.config.platform
+        s.game_set = self.config.game_set or s.game_set
         return s

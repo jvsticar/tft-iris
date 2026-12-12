@@ -38,6 +38,9 @@ class Settings:
     platform: str = field(default_factory=lambda: os.environ.get("TFT_PLATFORM", "na1").lower())
     data_dir: Path = field(default_factory=lambda: default_data_dir())
     cdragon_channel: str = "latest"
+    # Which set to build data for (e.g. "TFTSet18"). None: the newest standard set in the game
+    # files, corrected to whatever ranked games are being played once matches are crawled.
+    game_set: str | None = field(default_factory=lambda: os.environ.get("TFT_SET") or None)
 
     # Crawl scope
     tiers: tuple[str, ...] = APEX_TIERS
@@ -70,6 +73,10 @@ class Settings:
     @property
     def static_path(self) -> Path:
         return self.data_dir / "static.json"
+
+    @property
+    def sets_path(self) -> Path:
+        return self.data_dir / "sets.json"
 
     @property
     def meta_path(self) -> Path:

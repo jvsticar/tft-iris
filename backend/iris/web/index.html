@@ -193,6 +193,11 @@
       <select id="platform"></select>
     </div>
     <div class="field">
+      <label for="gameSet">Game set</label>
+      <div style="display:flex;gap:8px"><select id="gameSet" style="flex:1"></select><button class="btn secondary" type="button" id="refreshStatic" title="Download the newest champion, trait and item data">Refresh game data</button></div>
+      <small id="gameSetHint">Automatic picks the newest set in Riot's game files, then follows what ranked games are played on.</small>
+    </div>
+    <div class="field">
       <label for="riotId">Your Riot ID</label>
       <input type="text" id="riotId" autocomplete="off" placeholder="Name#TAG" maxlength="40" class="txt">
       <small>For the post-game coach. Filled in automatically the first time IRIS sees you in a game.</small>
@@ -332,6 +337,10 @@ async function loadSettings() {
   $("platform").value = st.platform; $("autoUpdate").checked = st.auto_update;
   $("riotId").value = st.riot_id || ""; $("autoDetect").checked = st.auto_detect; $("autoOverlay").checked = st.auto_overlay;
   $("voiceOn").checked = st.voice; fillVoices(st.voice_name);
+  const sets = await (await fetch("/api/sets")).json();
+  $("gameSet").innerHTML = `<option value="">Automatic${sets.current ? " (now " + esc(setLabel(sets.current)) + ")" : ""}</option>`
+    + sets.sets.map(x => `<option value="${esc(x.mutator)}">${esc(setLabel(x.mutator))}: ${esc(x.traits.slice(0, 3).join(", "))} · ${esc(x.champions.slice(0, 3).join(", "))}</option>`).join("");
+  $("gameSet").value = st.game_set || "";
   window.irisVoice?.configure(st.voice, st.voice_name);
 }
 async function openSettings(firstRun) {
@@ -344,7 +353,7 @@ $("gear").addEventListener("click", () => openSettings(false));
 $("settingsForm").addEventListener("submit", (e) => { if (e.submitter?.value !== "close") { e.preventDefault(); $("saveBtn").click(); } });
 $("saveBtn").addEventListener("click", async () => {
   const body = { platform: $("platform").value, auto_update: $("autoUpdate").checked, riot_id: $("riotId").value.trim(),
-    auto_detect: $("autoDetect").checked, auto_overlay: $("autoOverlay").checked, voice: $("voiceOn").checked, voice_name: $("voiceName").value };
+    auto_detect: $("autoDetect").checked, game_set: $("gameSet").value, auto_overlay: $("autoOverlay").checked, voice: $("voiceOn").checked, voice_name: $("voiceName").value };
   if ($("anthropicKey").value.trim()) body.anthropic_api_key = $("anthropicKey").value.trim();
   if ($("riotKey").value.trim()) body.riot_api_key = $("riotKey").value.trim();
   const res = await fetch("/api/settings", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
@@ -352,6 +361,10 @@ $("saveBtn").addEventListener("click", async () => {
   $("saveMsg").className = res.ok ? "saved" : "err-text";
   $("saveMsg").textContent = res.ok ? (out.changed.length ? "Saved." : "No changes.") : out.error;
   await loadSettings(); refreshStatus();
+});
+$("refreshStatic").addEventListener("click", async () => {
+  await fetch("/api/update", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ static_only: true }) });
+  pollUpdate();
 });
 $("updateBtn").addEventListener("click", async () => {
   await fetch("/api/update", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" });
@@ -370,15 +383,16 @@ async function pollUpdate() {
   else refreshStatus();
 }
 
+function setLabel(m) { const n = /TFTSet(\d+)/.exec(m || ""); return n ? "Set " + n[1] : (m || ""); }
 function refreshStatus() { return fetch("/api/status").then(r => r.json()).then(s => {
   $("expansion").textContent = s.expansion;
   $("ingame").checked = s.in_game; document.body.classList.toggle("ingame", s.in_game);
   $("status").innerHTML = !s.has_static ? "no game data yet"
-    : !s.has_meta ? `${esc(s.set)} · no comp data yet`
-    : `${esc(s.set)} · patch ${esc(s.patches.join(", "))}<br>${Number(s.matches).toLocaleString()} games · ${s.comps} comps`;
+    : !s.has_meta ? `${esc(setLabel(s.set))} · no comp data yet`
+    : `${esc(setLabel(s.set))} · patch ${esc(s.patches.join(", "))}<br>${Number(s.matches).toLocaleString()} games · ${s.comps} comps`;
   $("dataStatus").textContent = !s.has_static ? "No game data yet."
-    : !s.has_meta ? `${s.set} game data. No tier list yet: add a Riot key and update.`
-    : `${s.set}, patch ${s.patches.join(", ")}: ${Number(s.matches).toLocaleString()} games, ${s.comps} comps. Updated ${new Date(s.generated_at * 1000).toLocaleString()}.`;
+    : !s.has_meta ? `${setLabel(s.set)} game data. No tier list yet: add a Riot key and update.`
+    : `${setLabel(s.set)}, patch ${s.patches.join(", ")}: ${Number(s.matches).toLocaleString()} games, ${s.comps} comps. Updated ${new Date(s.generated_at * 1000).toLocaleString()}.`;
   $("gear").style.display = s.app ? "" : "none";
   return s;
 }).catch(() => { $("status").textContent = "offline"; }); }
@@ -389,7 +403,7 @@ function liveTick() {
     lastStatus = s;
     const live = s.live && s.live.in_game;
     $("ingame").checked = s.in_game; document.body.classList.toggle("ingame", s.in_game);
-    if (live) $("status").innerHTML = `<span class="live-dot"></span>TFT game detected<br>${esc(s.set || "")}`;
+    if (live) $("status").innerHTML = `<span class="live-dot"></span>TFT game detected<br>${esc(setLabel(s.set))}`;
     $("overlayBtn").classList.toggle("on", !!(s.overlay && s.overlay.visible));
     $("reviewBanner").classList.toggle("show", !!s.new_review);
   }).catch(() => {});

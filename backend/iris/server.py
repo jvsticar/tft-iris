@@ -145,6 +145,10 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
             elif path.startswith("/api/games/") and coach:
                 match_id = unquote(path[len("/api/games/"):])
                 self._call(lambda: coach.review(match_id))
+            elif path == "/api/sets":
+                sets_path = iris.kb.settings.sets_path
+                sets = json.loads(sets_path.read_text(encoding="utf-8")) if sets_path.exists() else []
+                self._json({"sets": sets, "current": iris.kb.status()["set"]})
             elif path == "/api/app-update" and app_updater:
                 self._call(lambda: app_updater.check(force=bool(query.get("force"))))
             else:
@@ -188,6 +192,9 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                     return self._json({"error": str(e)}, 400)
                 if "anthropic_api_key" in changed:
                     iris.credentials_changed()
+                if "game_set" in changed and updater:
+                    iris.kb.settings.game_set = config.config.game_set or None
+                    updater.start(static_only=True)  # re-download champions/items for that set
                 self._json({**config.public(), "changed": changed})
             elif path == "/api/plan":
                 self._call(lambda: library.plan(data))
