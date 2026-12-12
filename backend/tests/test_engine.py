@@ -36,7 +36,7 @@ def settings(**kw):
 
 def test_parse_patch():
     assert parse_patch("Linux Version 16.24.733.4524 (Dec 03 2025/10:01:37) [PUBLIC]") == "16.24"
-    assert parse_patch(None) is None
+    assert parse_patch(None) == "unknown"
 
 
 def test_comps_are_found_and_ranked(store, static):

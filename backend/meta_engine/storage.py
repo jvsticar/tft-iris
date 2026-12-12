@@ -45,12 +45,21 @@ CREATE INDEX IF NOT EXISTS idx_matches_patch ON matches(patch);
 """
 
 _PATCH = re.compile(r"Version (\d+)\.(\d+)")
+_ANY_PATCH = re.compile(r"(\d+)\.(\d+)")
+UNKNOWN_PATCH = "unknown"
 
 
-def parse_patch(game_version: str | None) -> str | None:
-    """'Linux Version 16.24.733.4524 (...)' -> '16.24'."""
-    m = _PATCH.search(game_version or "")
-    return f"{m.group(1)}.{m.group(2)}" if m else None
+def parse_patch(game_version: str | None) -> str:
+    """'Linux Version 16.24.733.4524 (...)' -> '16.24'. Never None: unreadable versions are 'unknown'."""
+    m = _PATCH.search(game_version or "") or _ANY_PATCH.search(game_version or "")
+    return f"{int(m.group(1))}.{int(m.group(2))}" if m else UNKNOWN_PATCH
+
+
+def patch_key(patch: str | None) -> tuple[int, ...]:
+    try:
+        return tuple(int(x) for x in (patch or "").split("."))
+    except ValueError:
+        return (-1,)  # unknown sorts oldest
 
 
 @dataclass
@@ -75,6 +84,8 @@ class Store:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path))
         self.db.executescript(SCHEMA)
+        self.db.execute("UPDATE matches SET patch=? WHERE patch IS NULL", (UNKNOWN_PATCH,))
+        self.db.commit()
 
     def close(self) -> None:
         self.db.close()
@@ -143,7 +154,7 @@ class Store:
             args = (set_core_name,)
         sql += " GROUP BY patch ORDER BY patch"
         rows = self.db.execute(sql, args).fetchall()
-        return sorted(rows, key=lambda r: tuple(int(x) for x in (r[0] or "0.0").split(".")))
+        return sorted(rows, key=lambda r: patch_key(r[0]))
 
     def latest_set(self) -> str | None:
         row = self.db.execute(

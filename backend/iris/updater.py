@@ -57,7 +57,7 @@ class Updater:
             self.error = str(e)
         except Exception as e:  # report anything else to the UI rather than dying silently
             self.error = f"{type(e).__name__}: {e}"
-            self._say(traceback.format_exc(limit=3))
+            self._say(traceback.format_exc(limit=-4))
         finally:
             self.running = False
             self.finished_at = time.time()

@@ -106,3 +106,19 @@ def test_refresh_static_prefers_newer_data_dragon_set(tmp_path, monkeypatch):
     assert st["set"] == "TFTSet20" and st["source"] == "ddragon"
     s.game_set = "TFTSet19"   # Community Dragon set still selectable
     assert pipeline.refresh_static(s, log=lambda *_: None, dd_download=fake_dd)["set"] == "TFTSet19"
+
+
+def test_unreadable_patch_does_not_break_the_build(tmp_path):
+    from meta_engine.export import choose_patches
+    from meta_engine.storage import Store, parse_patch
+    assert parse_patch("Linux Version 16.24.733.4524 (Dec 01 2026)") == "16.24"
+    assert parse_patch("Releases/19.1-something") == "19.1"
+    assert parse_patch(None) == "unknown"
+    db = tmp_path / "m.sqlite"
+    store = Store(db)  # games saved by an older IRIS with no patch
+    store.db.execute("INSERT INTO matches VALUES ('A', 1, NULL, 19, 'TFTSet19', 1100)")
+    store.db.execute("INSERT INTO matches VALUES ('B', 2, '19.1', 19, 'TFTSet19', 1100)")
+    store.db.commit(); store.close()
+    store = Store(db)
+    assert [p for p, _ in store.patch_counts("TFTSet19")] == ["unknown", "19.1"]
+    assert choose_patches(store, "TFTSet19", None) == ["19.1", "unknown"]
