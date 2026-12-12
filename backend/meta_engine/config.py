@@ -19,11 +19,24 @@ RANKED_TFT_QUEUE_ID = 1100
 APEX_TIERS = ("challenger", "grandmaster", "master")
 
 
+def default_data_dir() -> Path:
+    """Where crawled games and generated data live. Shared by the CLI and the IRIS app.
+
+    Windows: %LOCALAPPDATA%\\IRIS\\data. Elsewhere: ~/.local/share/iris/data.
+    Override with TFT_DATA_DIR.
+    """
+    if os.environ.get("TFT_DATA_DIR"):
+        return Path(os.environ["TFT_DATA_DIR"])
+    if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"]) / "IRIS" / "data"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "iris" / "data"
+
+
 @dataclass
 class Settings:
     api_key: str | None = field(default_factory=lambda: os.environ.get("RIOT_API_KEY"))
     platform: str = field(default_factory=lambda: os.environ.get("TFT_PLATFORM", "na1").lower())
-    data_dir: Path = field(default_factory=lambda: Path(os.environ.get("TFT_DATA_DIR", "data")))
+    data_dir: Path = field(default_factory=lambda: default_data_dir())
     cdragon_channel: str = "latest"
 
     # Crawl scope

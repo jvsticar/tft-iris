@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import os
 import threading
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 
 import anthropic
 
@@ -24,17 +24,32 @@ MAX_JSON_RETRIES = 2
 IN_GAME_NOTE = ("A game is now in progress. In-game rules apply until told otherwise: act as a reference "
                 "guide, no live commands about the player's game, no augment win rates or placements.")
 OUT_OF_GAME_NOTE = "The game has ended. In-game limits no longer apply."
+NO_KEY_MESSAGE = "Add your Claude API key in Settings (the gear icon) so I can answer."
 
 
 class Iris:
-    def __init__(self, kb: Knowledge, client: Any = None):
+    def __init__(self, kb: Knowledge, client: Any = None,
+                 client_factory: Callable[[], Any] | None = None):
+        """client: a ready Anthropic client. client_factory: builds one on demand (the app passes
+        one that reads the key from Settings); it may return None when no key is configured."""
         self.kb = kb
-        self.client = client or anthropic.Anthropic()
+        self._client = client
+        self._client_factory = client_factory or anthropic.Anthropic
         self.messages: list[dict[str, Any]] = []
         self._pending_notes: list[str] = []
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------ state
+
+    @property
+    def client(self) -> Any:
+        if self._client is None:
+            self._client = self._client_factory()
+        return self._client
+
+    def credentials_changed(self) -> None:
+        """Rebuild the client on the next message (e.g. after a new key is saved in Settings)."""
+        self._client = None
 
     def set_in_game(self, in_game: bool) -> None:
         if in_game != self.kb.in_game:
@@ -80,6 +95,11 @@ class Iris:
             del self.messages[start:]
             self._pending_notes = notes + self._pending_notes
 
+        if self.client is None:
+            rollback()
+            yield {"type": "error", "message": NO_KEY_MESSAGE}
+            return
+
         json_retries = 0
         rounds = 0
         while rounds < MAX_TOOL_ROUNDS:
@@ -104,8 +124,7 @@ class Iris:
                 continue
             except anthropic.AuthenticationError:
                 rollback()
-                yield {"type": "error", "message": "No working Anthropic credentials. Run `ant auth login` "
-                                                   "or set ANTHROPIC_API_KEY, then restart IRIS."}
+                yield {"type": "error", "message": "Your Claude API key was refused. Check it in Settings."}
                 return
             except anthropic.RateLimitError:
                 rollback()

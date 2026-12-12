@@ -12,14 +12,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from .appconfig import ConfigStore
 from .assistant import Iris
 from .persona import EXPANSION, NAME
+from .updater import Updater
 
 WEB_DIR = Path(__file__).parent / "web"
 MAX_MESSAGE_CHARS = 4000
 
 
-def make_handler(iris: Iris):
+def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater | None = None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "IRIS"
 
@@ -62,8 +64,23 @@ def make_handler(iris: Iris):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+            elif self.path == "/logo.svg":
+                body = (WEB_DIR / "logo.svg").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "max-age=86400")
+                self.end_headers()
+                self.wfile.write(body)
             elif self.path == "/api/status":
-                self._json({"name": NAME, "expansion": EXPANSION, **iris.kb.status()})
+                self._json({"name": NAME, "expansion": EXPANSION, **iris.kb.status(),
+                            "app": config is not None,
+                            "needs_setup": config is not None and not config.public()["anthropic_api_key"]
+                            and not config.public()["anthropic_from_env"]})
+            elif self.path == "/api/settings" and config:
+                self._json(config.public())
+            elif self.path == "/api/update" and updater:
+                self._json(updater.status())
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -97,14 +114,26 @@ def make_handler(iris: Iris):
             elif self.path == "/api/reset":
                 iris.reset()
                 self._json({"ok": True})
+            elif self.path == "/api/settings" and config:
+                try:
+                    changed = config.update(data)
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+                if "anthropic_api_key" in changed:
+                    iris.credentials_changed()
+                self._json({**config.public(), "changed": changed})
+            elif self.path == "/api/update" and updater:
+                started = updater.start(static_only=bool(data.get("static_only")))
+                self._json({"started": started, **updater.status()})
             else:
                 self._json({"error": "not found"}, 404)
 
     return Handler
 
 
-def serve(iris: Iris, port: int = 8765, open_browser: bool = True) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(iris))
+def serve(iris: Iris, port: int = 8765, open_browser: bool = True, config: ConfigStore | None = None,
+          updater: Updater | None = None) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(iris, config, updater))
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"{NAME} is running at {url}  (Ctrl+C to stop)")
     if open_browser:

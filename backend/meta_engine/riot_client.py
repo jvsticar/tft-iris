@@ -97,9 +97,13 @@ class RiotClient:
             if status == 404:
                 return None
             if status in (401, 403):
+                try:
+                    reason = json.loads(body)["status"]["message"]
+                except (ValueError, KeyError, TypeError):
+                    reason = "no details"
                 raise RiotAuthError(
-                    f"Riot API refused the key ({status}) for {path}. Development keys expire "
-                    "after 24 h; get a new one or a personal key at developer.riotgames.com."
+                    f"Riot API refused the key ({status}: {reason}). Development keys expire after "
+                    "24 hours: regenerate it at developer.riotgames.com, or apply for a personal key."
                 )
             if status == 429:
                 retry_after = {k.lower(): v for k, v in resp_headers.items()}.get("retry-after")

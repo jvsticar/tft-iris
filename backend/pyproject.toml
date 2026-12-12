@@ -7,16 +7,18 @@ dependencies = ["anthropic>=2.20"]  # IRIS only; the meta engine uses the standa
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+app = ["pywebview>=5"]  # native window for the desktop app
 
 [project.scripts]
 tft-meta = "meta_engine.cli:main"
 iris = "iris.__main__:main"
+iris-app = "iris.app:main"
 
 [tool.setuptools.packages.find]
 include = ["meta_engine*", "iris*"]
 
 [tool.setuptools.package-data]
-iris = ["web/*.html"]
+iris = ["web/*.html", "web/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

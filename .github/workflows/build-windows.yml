@@ -1,0 +1,64 @@
+name: Build Windows app
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to publish releases for version tags
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -e ".[dev,app]" pyinstaller
+
+      - name: Test
+        run: python -m pytest -q
+
+      - name: Build IRIS.exe
+        run: pyinstaller packaging/iris.spec --noconfirm --clean
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0-dev.${{ github.run_number }}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Build installer
+        run: iscc /DAppVersion=${{ steps.version.outputs.version }} packaging\installer.iss
+
+      - name: Zip portable build
+        run: Compress-Archive -Path dist\IRIS -DestinationPath dist\IRIS-portable-${{ steps.version.outputs.version }}.zip
+        shell: pwsh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IRIS-${{ steps.version.outputs.version }}
+          path: |
+            backend/dist/IRIS-Setup-*.exe
+            backend/dist/IRIS-portable-*.zip
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            backend/dist/IRIS-Setup-*.exe
+            backend/dist/IRIS-portable-*.zip
+          body: |
+            Download **IRIS-Setup-${{ steps.version.outputs.version }}.exe**, run it, and open IRIS from the Start menu.
+            Windows may show "Windows protected your PC" because the app isn't code-signed: click **More info → Run anyway**.

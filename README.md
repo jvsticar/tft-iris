@@ -6,26 +6,34 @@ a chat assistant backed by a meta engine built from Master+ ranked games.
 | Part | Status |
 |---|---|
 | Meta engine: tier list, comp guides, item stats from Riot match data | built ([backend](backend/README.md)) |
-| IRIS chat assistant (local web UI, Claude) | built ([backend](backend/README.md)) |
+| IRIS chat assistant and Windows app (installer, settings, auto data updates) | built |
 | Comp browser and editor, team planner | planned |
 | In-game overlay (comp planner, augment info) | planned |
 | Game recorder and post-game coach | planned |
 
-## Quick start (Windows)
+## Install (Windows)
+
+1. Open the [latest release](https://github.com/jvsticar/tft-iris/releases/latest) and download
+   **IRIS-Setup-x.y.z.exe**.
+2. Run it. The app isn't code-signed, so Windows may say "Windows protected your PC": click
+   **More info → Run anyway**. No admin rights needed.
+3. Open **IRIS** from the Start menu. On first launch, Settings opens: paste your
+   [Claude API key](https://platform.claude.com/keys/api-keys), your
+   [Riot API key](https://developer.riotgames.com) and pick your server.
+
+IRIS then downloads game data and builds the tier list in the background (Settings → Data shows
+progress). Keys are stored only on your PC, in `%LOCALAPPDATA%\IRIS\settings.json`.
+
+Every push to `main` builds the app on GitHub Actions (download it from the run's artifacts);
+version tags (`v0.1.0`, ...) publish a release.
+
+## Run from source
 
 ```powershell
-git clone https://github.com/jvsticar/tft-iris
-cd tft-iris\backend
-pip install -e .
-
-# Game data and meta (needs a Riot API key from developer.riotgames.com)
-$env:RIOT_API_KEY = "RGAPI-..."
-$env:TFT_PLATFORM = "euw1"      # your server: na1, euw1, kr, oc1, ...
-python -m meta_engine update
-
-# IRIS
-ant auth login                  # or set ANTHROPIC_API_KEY
-python -m iris
+cd backend
+pip install -e ".[app]"
+python -m iris.app            # desktop window
+python -m meta_engine update  # data refresh from the command line (RIOT_API_KEY, TFT_PLATFORM)
 ```
 
 ## Riot rules

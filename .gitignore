@@ -5,3 +5,6 @@ __pycache__/
 # crawled data and generated output
 backend/data/
 .env
+backend/build/
+backend/dist/
+*.spec.bak

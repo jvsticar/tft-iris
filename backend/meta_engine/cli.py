@@ -14,54 +14,35 @@ import argparse
 import json
 import sys
 
-from . import export, static_data
+from . import export, pipeline, static_data
 from .analysis.items import item_options
 from .config import Settings
-from .crawler import crawl_matches, refresh_players
-from .riot_client import RiotAuthError, RiotClient
+from .riot_client import RiotAuthError
 from .storage import Store
 
 
+def _apply_args(s: Settings, args) -> None:
+    for name, attr in (("max_players", "max_players"), ("days", "lookback_days"), ("min_games", "min_comp_games")):
+        value = getattr(args, name, None)
+        if value:
+            setattr(s, attr, value)
+
+
 def cmd_static(s: Settings, args) -> None:
-    print(f"Downloading Community Dragon data ({s.cdragon_channel})...")
-    raw = static_data.download_raw(s.cdragon_channel)
-    sets = static_data.standard_sets(raw)
-    mutator = args.set or sets[0]
-    static = static_data.build_static(raw, mutator, s.cdragon_channel)
-    static_data.save(static, s.static_path)
-    print(f"  {mutator}: {len(static['champions'])} champions, {len(static['traits'])} traits, "
-          f"{len(static['items'])} items, {len(static['augments'])} augments -> {s.static_path}")
-    print(f"  standard sets available: {', '.join(sets[:4])} (pick another with --set)")
+    pipeline.refresh_static(s, args.set)
+    print(f"  saved to {s.static_path}")
 
 
 def cmd_crawl(s: Settings, args) -> None:
-    if args.max_players:
-        s.max_players = args.max_players
-    if args.days:
-        s.lookback_days = args.days
+    _apply_args(s, args)
     if not s.api_key:
         print("note: RIOT_API_KEY is not set; requests will only work if a proxy injects the key.")
-    client = RiotClient(s)
-    store = Store(s.db_path)
-    print(f"Refreshing apex ladder on {s.platform} ...")
-    refresh_players(client, store, s)
-    print("Crawling matches ...")
-    result = crawl_matches(client, store, s)
-    print(f"  done: {result} ({client.request_count} API requests). Totals: {store.counts()}")
-    store.close()
+    pipeline.crawl(s)
 
 
 def cmd_build(s: Settings, args) -> None:
-    if args.min_games:
-        s.min_comp_games = args.min_games
-    static = static_data.load(s.static_path)
-    store = Store(s.db_path)
-    print("Building meta ...")
-    meta = export.build_meta(store, static, s, args.patch)
-    export.save(meta, s.meta_path)
-    print(f"  {len(meta['comps'])} comps -> {s.meta_path}")
-    store.close()
-    print_tierlist(meta)
+    _apply_args(s, args)
+    print_tierlist(pipeline.build(s, args.patch))
 
 
 def print_tierlist(meta) -> None:
@@ -109,25 +90,15 @@ def cmd_items(s: Settings, args) -> None:
 
 
 def cmd_update(s: Settings, args) -> None:
-    cmd_static(s, argparse.Namespace(set=args.set))
-    cmd_crawl(s, args)
-    if not args.set:
-        # The newest set in the game files can be test-server-only content. Trust what real
-        # ranked games are being played on.
-        store = Store(s.db_path)
-        live = store.latest_set()
-        store.close()
-        if live and live != static_data.load(s.static_path)["set"]:
-            print(f"Ranked games are on {live}; switching static data to it.")
-            cmd_static(s, argparse.Namespace(set=live))
-    cmd_build(s, args)
+    _apply_args(s, args)
+    print_tierlist(pipeline.update(s, args.set, args.patch))
 
 
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(prog="meta_engine", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--platform", help="na1, euw1, kr, oc1, ... (default: $TFT_PLATFORM or na1)")
-    p.add_argument("--data-dir", help="where to keep the database and output (default: ./data)")
+    p.add_argument("--data-dir", help="where to keep the database and output (default: the IRIS app's data folder)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("static"); sp.add_argument("--set", help="e.g. TFTSet17 (default: newest)")

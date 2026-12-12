@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IRIS</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <style>
   :root {
     --bg: #0d0f14; --panel: #151821; --panel-2: #1c2030; --line: #262b3b;
@@ -23,12 +24,12 @@
     border-bottom: 1px solid var(--line); background: rgba(13,15,20,.7); backdrop-filter: blur(8px);
   }
   .eye {
-    width: 38px; height: 38px; border-radius: 50%; flex: none; position: relative;
-    background: radial-gradient(circle at 50% 50%, #0d0f14 0 22%, var(--accent-2) 23% 34%, var(--accent) 35% 62%, #2a2550 63% 100%);
-    box-shadow: 0 0 18px rgba(139,124,246,.45);
+    width: 40px; height: 40px; border-radius: 50%; flex: none;
+    background: url("/logo.svg") center / contain no-repeat;
+    filter: drop-shadow(0 0 10px rgba(192,132,252,.45));
   }
   .eye.busy { animation: pulse 1.4s ease-in-out infinite; }
-  @keyframes pulse { 50% { box-shadow: 0 0 30px rgba(79,209,197,.7); transform: scale(1.06); } }
+  @keyframes pulse { 50% { filter: drop-shadow(0 0 16px rgba(244,179,230,.9)); transform: scale(1.06) rotate(8deg); } }
   .brand h1 { margin: 0; font-size: 18px; letter-spacing: .18em; }
   .brand p { margin: 0; font-size: 12px; color: var(--muted); }
   .spacer { flex: 1; }
@@ -50,7 +51,7 @@
   .bubble { padding: 11px 15px; border-radius: var(--radius); max-width: 85%; overflow-wrap: anywhere; }
   .user .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
   .iris .bubble { background: var(--panel); border: 1px solid var(--line); border-top-left-radius: 4px; }
-  .iris .eye { width: 26px; height: 26px; margin-top: 4px; box-shadow: none; }
+  .iris .eye { width: 28px; height: 28px; margin-top: 4px; filter: none; }
   .bubble p { margin: 0 0 .6em; } .bubble p:last-child { margin-bottom: 0; }
   .bubble ul, .bubble ol { margin: .2em 0 .6em; padding-left: 1.3em; }
   .bubble h3, .bubble h4 { margin: .6em 0 .3em; font-size: 15px; color: var(--accent-2); }
@@ -65,7 +66,7 @@
   @keyframes blink { 50% { opacity: 0; } }
 
   .welcome { text-align: center; color: var(--muted); padding: 40px 10px 10px; }
-  .welcome .eye { width: 72px; height: 72px; margin: 0 auto 16px; }
+  .welcome .eye { width: 96px; height: 96px; margin: 0 auto 16px; filter: drop-shadow(0 0 22px rgba(192,132,252,.55)); }
   .welcome h2 { color: var(--text); margin: 0 0 6px; font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
   .chips button { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 20px; padding: 7px 13px; cursor: pointer; font: inherit; font-size: 13px; }
@@ -80,6 +81,30 @@
   .hint { max-width: 820px; margin: 6px auto 0; font-size: 11px; color: var(--muted); text-align: center; }
   .ingame-banner { display: none; background: rgba(245,180,84,.1); border-bottom: 1px solid rgba(245,180,84,.35); color: var(--warn); font-size: 12px; text-align: center; padding: 5px; }
   body.ingame .ingame-banner { display: block; }
+
+  /* settings */
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 0; width: min(560px, 92vw); }
+  dialog::backdrop { background: rgba(5,6,10,.65); backdrop-filter: blur(3px); }
+  .dlg { padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; max-height: 86vh; overflow-y: auto; }
+  .dlg h2 { margin: 0; font-size: 18px; }
+  .dlg .lead { margin: -8px 0 0; color: var(--muted); font-size: 13px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 13px; font-weight: 600; }
+  .field small { color: var(--muted); font-size: 12px; }
+  .field small a { color: var(--accent-2); }
+  .field input[type=password], .field select { background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 9px; padding: 9px 11px; font: inherit; font-size: 14px; }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  input[type=checkbox] { accent-color: var(--accent); }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+  .section { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  .btn { background: var(--accent); border: 0; color: #fff; border-radius: 9px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-weight: 500; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  #updlog { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--muted); max-height: 150px; overflow-y: auto; white-space: pre-wrap; margin: 0; display: none; }
+  #updlog.show { display: block; }
+  .saved { color: var(--accent-2); font-size: 13px; }
+  .err-text { color: var(--err); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -92,6 +117,7 @@
     <input type="checkbox" id="ingame"><div class="switch"></div><span>In game</span>
   </label>
   <button class="ghost" id="reset" title="Start a new conversation">New chat</button>
+  <button class="ghost" id="gear" title="Settings">⚙</button>
 </header>
 <div class="ingame-banner">In-game mode: IRIS answers as a reference guide, with no live calls and no augment stats.</div>
 
@@ -118,6 +144,39 @@
   </form>
   <div class="hint">Enter to send · Shift+Enter for a new line</div>
 </footer>
+
+
+<dialog id="settings">
+  <form class="dlg" method="dialog" id="settingsForm">
+    <h2>Settings</h2>
+    <p class="lead" id="setupLead">Keys are stored only on this PC.</p>
+    <div class="field">
+      <label for="anthropicKey">Claude API key</label>
+      <input type="password" id="anthropicKey" autocomplete="off" placeholder="sk-ant-…">
+      <small>IRIS's brain. Create one at <a href="https://platform.claude.com/keys/api-keys" target="_blank">platform.claude.com</a> (pay-as-you-go, billed separately from claude.ai).</small>
+    </div>
+    <div class="field">
+      <label for="riotKey">Riot API key</label>
+      <input type="password" id="riotKey" autocomplete="off" placeholder="RGAPI-…">
+      <small>Used to fetch Master+ games for the tier list. From <a href="https://developer.riotgames.com" target="_blank">developer.riotgames.com</a>. Development keys expire every 24 hours; apply for a free personal key there for daily use.</small>
+    </div>
+    <div class="field">
+      <label for="platform">Your server</label>
+      <select id="platform"></select>
+    </div>
+    <label class="check"><input type="checkbox" id="autoUpdate"> Update data automatically when IRIS starts (if older than a day)</label>
+    <div class="row">
+      <span id="saveMsg"></span>
+      <div style="display:flex;gap:8px"><button class="btn secondary" value="close" formnovalidate>Close</button><button class="btn" id="saveBtn" type="button">Save</button></div>
+    </div>
+    <div class="section">
+      <div class="row"><div><strong>Data</strong><div class="field"><small id="dataStatus">…</small></div></div>
+        <button class="btn secondary" id="updateBtn" type="button">Update now</button></div>
+      <pre id="updlog"></pre>
+      <div class="err-text" id="updErr"></div>
+    </div>
+  </form>
+</dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -215,13 +274,66 @@ $("reset").addEventListener("click", async () => {
   location.reload();
 });
 
-fetch("/api/status").then(r => r.json()).then(s => {
+
+// ---------- settings & data updates ----------
+const dlg = $("settings");
+let pollTimer = null;
+async function loadSettings() {
+  const st = await (await fetch("/api/settings")).json();
+  $("anthropicKey").value = ""; $("riotKey").value = "";
+  $("anthropicKey").placeholder = st.anthropic_api_key ? `saved (${st.anthropic_api_key}) · type to replace` : (st.anthropic_from_env ? "using ANTHROPIC_API_KEY from your system" : "sk-ant-…");
+  $("riotKey").placeholder = st.riot_api_key ? `saved (${st.riot_api_key}) · type to replace` : "RGAPI-…";
+  $("platform").innerHTML = Object.entries(st.servers).map(([k, v]) => `<option value="${esc(k)}">${esc(v)} (${esc(k.toUpperCase())})</option>`).join("");
+  $("platform").value = st.platform; $("autoUpdate").checked = st.auto_update;
+}
+async function openSettings(firstRun) {
+  $("setupLead").textContent = firstRun ? "Welcome! Add your Claude API key so IRIS can answer. Keys are stored only on this PC." : "Keys are stored only on this PC.";
+  $("saveMsg").textContent = "";
+  await loadSettings(); await pollUpdate(); dlg.showModal();
+}
+$("gear").addEventListener("click", () => openSettings(false));
+// Enter in a field saves instead of closing the dialog.
+$("settingsForm").addEventListener("submit", (e) => { if (e.submitter?.value !== "close") { e.preventDefault(); $("saveBtn").click(); } });
+$("saveBtn").addEventListener("click", async () => {
+  const body = { platform: $("platform").value, auto_update: $("autoUpdate").checked };
+  if ($("anthropicKey").value.trim()) body.anthropic_api_key = $("anthropicKey").value.trim();
+  if ($("riotKey").value.trim()) body.riot_api_key = $("riotKey").value.trim();
+  const res = await fetch("/api/settings", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
+  const out = await res.json();
+  $("saveMsg").className = res.ok ? "saved" : "err-text";
+  $("saveMsg").textContent = res.ok ? (out.changed.length ? "Saved." : "No changes.") : out.error;
+  await loadSettings(); refreshStatus();
+});
+$("updateBtn").addEventListener("click", async () => {
+  await fetch("/api/update", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" });
+  pollUpdate();
+});
+async function pollUpdate() {
+  let u;
+  try { const r = await fetch("/api/update"); if (!r.ok) return; u = await r.json(); } catch { return; }
+  const logEl = $("updlog");
+  logEl.textContent = u.log.join("\n"); logEl.classList.toggle("show", u.log.length > 0 || u.running);
+  logEl.scrollTop = logEl.scrollHeight;
+  $("updErr").textContent = u.error || "";
+  $("updateBtn").disabled = u.running; $("updateBtn").textContent = u.running ? "Updating…" : "Update now";
+  clearTimeout(pollTimer);
+  if (u.running) { pollTimer = setTimeout(pollUpdate, 1500); $("status").textContent = "updating data…"; }
+  else refreshStatus();
+}
+
+function refreshStatus() { return fetch("/api/status").then(r => r.json()).then(s => {
   $("expansion").textContent = s.expansion;
   $("ingame").checked = s.in_game; document.body.classList.toggle("ingame", s.in_game);
   $("status").innerHTML = !s.has_static ? "no game data yet"
     : !s.has_meta ? `${esc(s.set)} · no comp data yet`
     : `${esc(s.set)} · patch ${esc(s.patches.join(", "))}<br>${Number(s.matches).toLocaleString()} games · ${s.comps} comps`;
-}).catch(() => { $("status").textContent = "offline"; });
+  $("dataStatus").textContent = !s.has_static ? "No game data yet."
+    : !s.has_meta ? `${s.set} game data. No tier list yet: add a Riot key and update.`
+    : `${s.set}, patch ${s.patches.join(", ")}: ${Number(s.matches).toLocaleString()} games, ${s.comps} comps. Updated ${new Date(s.generated_at * 1000).toLocaleString()}.`;
+  $("gear").style.display = s.app ? "" : "none";
+  return s;
+}).catch(() => { $("status").textContent = "offline"; }); }
+refreshStatus().then(s => { if (s && s.app) { pollUpdate(); if (s.needs_setup) openSettings(true); } });
 </script>
 </body>
 </html>
