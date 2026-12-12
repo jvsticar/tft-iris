@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -62,8 +63,13 @@ class AppUpdater:
                                 "notes": (rel.get("body") or "")[:2000],
                                 "installer": asset.get("browser_download_url") if asset else None,
                                 "size": asset.get("size") if asset else None}
+            except urllib.error.HTTPError as e:
+                msg = ("GitHub says the releases page doesn't exist. If the IRIS repository is private, IRIS "
+                       "can't see its releases: make it public or download updates from GitHub yourself."
+                       if e.code == 404 else f"GitHub answered {e.code} {e.reason}. Try again later.")
+                return {**out, "available": False, "check_error": msg}
             except Exception as e:  # noqa: BLE001 - offline etc.; just report
-                return {**out, "available": False, "check_error": str(e)}
+                return {**out, "available": False, "check_error": f"Couldn't reach GitHub: {e}"}
         latest = self._latest or {}
         newer = parse_version(latest.get("version", "")) or ()
         return {**out, "latest": latest or None, "available": bool(newer) and newer > parse_version(self.current)}

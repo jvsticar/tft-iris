@@ -432,15 +432,20 @@ function fillVoices(selected) {
 window.irisVoice?.onVoicesChanged(() => fillVoices($("voiceName").value));
 $("voiceTest").onclick = () => { window.irisVoice.configure(true, $("voiceName").value); window.irisVoice.speak("Hey, I'm IRIS. Let's climb."); window.irisVoice.configure($("voiceOn").checked, $("voiceName").value); };
 async function checkAppUpdate(force) {
+  const btn = $("checkUpdate");
+  if (force) { btn.disabled = true; btn.textContent = "Checking…"; }
   try {
     const u = await (await fetch("/api/app-update" + (force ? "?force=1" : ""))).json();
-    $("versionText").textContent = u.dev_build ? `Version ${u.current} (built from source)` : `Version ${u.current}` + (u.available ? ` · ${u.latest.version} available` : " · up to date");
-    if (u.available && localStorage.getItem("iris-skip") !== u.latest.version) {
+    let text = u.dev_build ? `Version ${u.current} (built from source, updates are off)` : `Version ${u.current}`;
+    if (!u.dev_build) text += u.check_error ? ` · couldn't check: ${u.check_error}` : u.available ? ` · ${u.latest.version} available` : " · up to date";
+    $("versionText").textContent = text;
+    if (u.available && (force || localStorage.getItem("iris-skip") !== u.latest.version)) {
       $("updateText").textContent = `IRIS ${u.latest.version} is available (you have ${u.current}).`;
       $("updateBanner").classList.add("show");
     }
     if (u.error) $("updateText").textContent = u.error;
-  } catch {}
+  } catch { $("versionText").textContent = "Couldn't check for updates."; }
+  finally { if (force) { btn.disabled = false; btn.textContent = "Check for updates"; } }
 }
 $("checkUpdate").onclick = () => checkAppUpdate(true);
 $("updateInstall").onclick = async () => {
