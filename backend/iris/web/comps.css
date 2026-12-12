@@ -173,3 +173,10 @@ table.stats.lobby { max-width: none; } table.stats tr.you td { background: rgba(
 .picker > .seg { display: flex; width: 100%; }
 .picker > .seg button { flex: 1; min-width: 0; padding: 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .picker > .seg button:disabled { opacity: .45; cursor: default; }
+
+/* The editor's board shrinks to fit its column instead of running under the picker. */
+.ed-main { container-type: inline-size; }
+.ed-main .board { --hw: min(62px, calc((100cqw - 30px) / 7.5)); --hh: calc(var(--hw) * 1.13); }
+@media (min-width: 1001px) and (max-width: 1250px) {
+  .editor { grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; }
+}

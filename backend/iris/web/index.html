@@ -204,6 +204,7 @@
     </div>
     <label class="check"><input type="checkbox" id="autoUpdate"> Update data automatically when IRIS starts (if older than a day)</label>
     <label class="check"><input type="checkbox" id="autoDetect"> Detect TFT games and switch In-game mode by itself</label>
+    <small id="detectDiag" style="display:block;margin:-4px 0 8px 26px;color:var(--muted)"></small>
     <label class="check"><input type="checkbox" id="autoOverlay"> Show the overlay while a game is running</label>
     <div class="row" style="justify-content:flex-start;gap:12px"><label class="check"><input type="checkbox" id="voiceOn"> Read IRIS's replies aloud</label>
       <select id="voiceName" style="max-width:240px"></select><button class="btn secondary" type="button" id="voiceTest" style="padding:5px 10px">Test</button></div>
@@ -407,6 +408,11 @@ function liveTick() {
     if (live) $("status").innerHTML = `<span class="live-dot"></span>TFT game detected<br>${esc(setLabel(s.set))}`;
     $("overlayBtn").classList.toggle("on", !!(s.overlay && s.overlay.visible));
     $("reviewBanner").classList.toggle("show", !!s.new_review);
+    const d = (s.live && s.live.diagnostics) || {};
+    if (s.live) $("detectDiag").textContent = s.live.enabled === false ? "Game detection: off" :
+      `Game detection: ${live ? "in a TFT game" : "no TFT game"} · League client ${d.league_client || "?"}` +
+      (d.phase ? ` (${d.phase}${d.lcu_mode ? ", " + d.lcu_mode : ""})` : "") +
+      ` · game API ${d.live_client || "?"}${d.live_mode ? " (" + d.live_mode + ")" : ""}`;
   }).catch(() => {});
 }
 window.refreshBanner = liveTick;

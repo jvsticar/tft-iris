@@ -12,7 +12,7 @@ from iris.assistant import Iris
 from iris.coach import Coach
 from iris.games import AccountError, GameHistory, GameSync, parse_riot_id
 from iris.knowledge import ToolError, run_tool
-from iris.live import GameWatcher, snapshot
+from iris.live import GameWatcher, _lcu_from_cmdline, _lcu_from_lockfile, snapshot
 from iris.review import review_game, stage_label, trends
 from iris.server import serve
 from meta_engine.config import Settings
@@ -175,7 +175,7 @@ def test_watcher_detects_tft_games_and_records():
     live, events = FakeLive(), []
     t = {"now": 0.0}
     w = GameWatcher(lambda s: events.append(("start", s)), lambda s: events.append(("end", s)),
-                    client=live, record_every=10, clock=lambda: t["now"])
+                    client=live, lcu=FakeLcu(), record_every=10, clock=lambda: t["now"])
     w.poll()
     assert events == []
     live.stats = {"gameMode": "CLASSIC"}  # League, not TFT
@@ -194,6 +194,50 @@ def test_watcher_detects_tft_games_and_records():
     assert len(events) == 1  # one miss is a blip
     w.poll()
     assert events[1][0] == "end" and len(events[1][1]["snapshots"]) == 2 and not w.in_game
+
+
+class FakeLcu:
+    def __init__(self, session=None):
+        self.session, self.found = session, session is not None
+
+    def get(self, path):
+        if path == "/lol-gameflow/v1/session":
+            return self.session
+        if path == "/lol-summoner/v1/current-summoner" and self.found:
+            return {"gameName": "Client Me", "tagLine": "OCE"}
+        return None
+
+
+def test_watcher_uses_league_client_first():
+    live, lcu, events = FakeLive(), FakeLcu({"phase": "ChampSelect", "map": {"id": 22}}), []
+    w = GameWatcher(lambda s: events.append(("start", s)), lambda s: events.append(("end", s)),
+                    client=live, lcu=lcu, clock=lambda: 0.0)
+    live.stats = {"gameMode": "TFT"}
+    w.poll()
+    assert events == [] and w.status()["diagnostics"]["phase"] == "ChampSelect"
+    lcu.session = {"phase": "InProgress", "gameData": {"queue": {"gameMode": "TFT"}}}
+    live.stats = None  # the game's own API isn't up yet: the League client is enough
+    w.poll()
+    assert events[0][0] == "start" and events[0][1]["riot_id"] == "Client Me#OCE"
+    lcu.session = {"phase": "InProgress", "map": {"gameMode": "CLASSIC"}}  # a League game is not TFT
+    w.poll(); w.poll()
+    assert events[-1][0] == "end"
+
+
+def test_watcher_falls_back_to_game_client_with_unknown_mode():
+    live, events = FakeLive(), []
+    w = GameWatcher(lambda s: events.append("start"), lambda s: events.append("end"),
+                    client=live, lcu=FakeLcu(), clock=lambda: 0.0)
+    live.stats = {"gameMode": ""}
+    w.poll()
+    assert events == ["start"] and w.status()["diagnostics"]["league_client"] == "not found"
+
+
+def test_lcu_credentials():
+    assert _lcu_from_cmdline(["x.exe", "--app-port=50123", "--remoting-auth-token=abc"]) == (50123, "abc")
+    assert _lcu_from_cmdline(["x.exe"]) is None
+    assert _lcu_from_lockfile("LeagueClient:1234:50123:secret:https") == (50123, "secret")
+    assert _lcu_from_lockfile("junk") is None
 
 
 def test_snapshot_ignores_missing_fields():

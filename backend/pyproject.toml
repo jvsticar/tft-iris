@@ -7,7 +7,7 @@ dependencies = ["anthropic>=2.20"]  # IRIS only; the meta engine uses the standa
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
-app = ["pywebview>=5"]  # native window for the desktop app
+app = ["pywebview>=5", "psutil>=5"]  # native window for the desktop app
 
 [project.scripts]
 tft-meta = "meta_engine.cli:main"
