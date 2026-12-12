@@ -44,6 +44,7 @@
   .toggle input:checked ~ span { color: var(--warn); }
   button.ghost { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; }
   button.ghost:hover { color: var(--text); border-color: var(--muted); }
+  button.ghost.on { color: var(--accent-2); border-color: rgba(245,196,81,.5); }
 
   main { flex: 1; overflow-y: auto; min-height: 0; }
   #log { max-width: 820px; margin: 0 auto; padding: 26px 20px 10px; display: flex; flex-direction: column; gap: 16px; }
@@ -93,7 +94,7 @@
   .field label { font-size: 13px; font-weight: 600; }
   .field small { color: var(--muted); font-size: 12px; }
   .field small a { color: var(--accent-2); }
-  .field input[type=password], .field select { background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 9px; padding: 9px 11px; font: inherit; font-size: 14px; }
+  .field input[type=password], .field input.txt, .field select, #voiceName { background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 9px; padding: 9px 11px; font: inherit; font-size: 14px; }
   .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
   input[type=checkbox] { accent-color: var(--accent); }
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
@@ -112,15 +113,18 @@
 <header>
   <div class="eye" id="logo"></div>
   <div class="brand"><h1>IRIS</h1><p id="expansion">Intelligent Review &amp; Insight System</p></div>
-  <nav class="tabs"><button data-view="chat" class="on">Chat</button><button data-view="comps">Comps</button></nav>
+  <nav class="tabs"><button data-view="chat" class="on">Chat</button><button data-view="comps">Comps</button><button data-view="games">Games</button></nav>
   <div class="spacer"></div>
   <div class="status" id="status">connecting…</div>
   <label class="toggle" title="Turns on Riot's in-game rules. This will switch automatically once the game detector is built.">
     <input type="checkbox" id="ingame"><div class="switch"></div><span>In game</span>
   </label>
+  <button class="ghost" id="overlayBtn" title="Show or hide the in-game overlay">Overlay</button>
   <button class="ghost" id="reset" title="Start a new conversation">New chat</button>
   <button class="ghost" id="gear" title="Settings">⚙</button>
 </header>
+<div class="banner" id="updateBanner"><span id="updateText"></span><button id="updateInstall">Install &amp; restart</button><button class="x" id="updateDismiss">Later</button></div>
+<div class="banner" id="reviewBanner"><span>Your last game has been reviewed.</span><button id="reviewOpen">Open review</button><button class="x" id="reviewDismiss">Dismiss</button></div>
 <div class="ingame-banner">In-game mode: IRIS answers as a reference guide, with no live calls and no augment stats.</div>
 
 <section class="view active" id="chatView">
@@ -147,6 +151,11 @@
   </form>
   <div class="hint">Enter to send · Shift+Enter for a new line</div>
 </footer>
+</section>
+
+<section class="view" id="gamesView">
+  <aside class="comp-list" id="gameList"></aside>
+  <div class="comp-detail" id="gameDetail"></div>
 </section>
 
 <section class="view" id="compsView">
@@ -183,7 +192,16 @@
       <label for="platform">Your server</label>
       <select id="platform"></select>
     </div>
+    <div class="field">
+      <label for="riotId">Your Riot ID</label>
+      <input type="text" id="riotId" autocomplete="off" placeholder="Name#TAG" maxlength="40" class="txt">
+      <small>For the post-game coach. Filled in automatically the first time IRIS sees you in a game.</small>
+    </div>
     <label class="check"><input type="checkbox" id="autoUpdate"> Update data automatically when IRIS starts (if older than a day)</label>
+    <label class="check"><input type="checkbox" id="autoDetect"> Detect TFT games and switch In-game mode by itself</label>
+    <label class="check"><input type="checkbox" id="autoOverlay"> Show the overlay while a game is running</label>
+    <div class="row" style="justify-content:flex-start;gap:12px"><label class="check"><input type="checkbox" id="voiceOn"> Read IRIS's replies aloud</label>
+      <select id="voiceName" style="max-width:240px"></select><button class="btn secondary" type="button" id="voiceTest" style="padding:5px 10px">Test</button></div>
     <div class="row">
       <span id="saveMsg"></span>
       <div style="display:flex;gap:8px"><button class="btn secondary" value="close" formnovalidate>Close</button><button class="btn" id="saveBtn" type="button">Save</button></div>
@@ -194,9 +212,11 @@
       <pre id="updlog"></pre>
       <div class="err-text" id="updErr"></div>
     </div>
+    <div class="section"><div class="row"><small class="note" id="versionText"></small><button class="btn secondary" type="button" id="checkUpdate">Check for updates</button></div></div>
   </form>
 </dialog>
 
+<script src="/voice.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const log = $("log"), input = $("input"), form = $("form"), send = $("send");
@@ -274,6 +294,11 @@ async function ask(text) {
   } finally {
     content.classList.remove("typing");
     if (!raw && !el.querySelector(".error")) content.textContent = "…";
+    if (raw && window.irisVoice?.supported) {
+      const b = document.createElement("button"); b.className = "speak"; b.textContent = "🔊 Read aloud";
+      b.onclick = () => window.irisVoice.speak(raw); content.after(b);
+      window.irisVoice.replyDone(raw);
+    }
     setBusy(false); input.focus();
   }
 }
@@ -305,6 +330,9 @@ async function loadSettings() {
   $("riotKey").placeholder = st.riot_api_key ? `saved (${st.riot_api_key}) · type to replace` : "RGAPI-…";
   $("platform").innerHTML = Object.entries(st.servers).map(([k, v]) => `<option value="${esc(k)}">${esc(v)} (${esc(k.toUpperCase())})</option>`).join("");
   $("platform").value = st.platform; $("autoUpdate").checked = st.auto_update;
+  $("riotId").value = st.riot_id || ""; $("autoDetect").checked = st.auto_detect; $("autoOverlay").checked = st.auto_overlay;
+  $("voiceOn").checked = st.voice; fillVoices(st.voice_name);
+  window.irisVoice?.configure(st.voice, st.voice_name);
 }
 async function openSettings(firstRun) {
   $("setupLead").textContent = firstRun ? "Welcome! Add your Claude API key so IRIS can answer. Keys are stored only on this PC." : "Keys are stored only on this PC.";
@@ -315,7 +343,8 @@ $("gear").addEventListener("click", () => openSettings(false));
 // Enter in a field saves instead of closing the dialog.
 $("settingsForm").addEventListener("submit", (e) => { if (e.submitter?.value !== "close") { e.preventDefault(); $("saveBtn").click(); } });
 $("saveBtn").addEventListener("click", async () => {
-  const body = { platform: $("platform").value, auto_update: $("autoUpdate").checked };
+  const body = { platform: $("platform").value, auto_update: $("autoUpdate").checked, riot_id: $("riotId").value.trim(),
+    auto_detect: $("autoDetect").checked, auto_overlay: $("autoOverlay").checked, voice: $("voiceOn").checked, voice_name: $("voiceName").value };
   if ($("anthropicKey").value.trim()) body.anthropic_api_key = $("anthropicKey").value.trim();
   if ($("riotKey").value.trim()) body.riot_api_key = $("riotKey").value.trim();
   const res = await fetch("/api/settings", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
@@ -353,8 +382,61 @@ function refreshStatus() { return fetch("/api/status").then(r => r.json()).then(
   $("gear").style.display = s.app ? "" : "none";
   return s;
 }).catch(() => { $("status").textContent = "offline"; }); }
-refreshStatus().then(s => { if (s && s.app) { pollUpdate(); if (s.needs_setup) openSettings(true); } });
+// ---------- live game, overlay, reviews, app updates ----------
+let lastStatus = null;
+function liveTick() {
+  fetch("/api/status").then(r => r.json()).then(s => {
+    lastStatus = s;
+    const live = s.live && s.live.in_game;
+    $("ingame").checked = s.in_game; document.body.classList.toggle("ingame", s.in_game);
+    if (live) $("status").innerHTML = `<span class="live-dot"></span>TFT game detected<br>${esc(s.set || "")}`;
+    $("overlayBtn").classList.toggle("on", !!(s.overlay && s.overlay.visible));
+    $("reviewBanner").classList.toggle("show", !!s.new_review);
+  }).catch(() => {});
+}
+window.refreshBanner = liveTick;
+setInterval(liveTick, 4000);
+$("reviewOpen").onclick = () => { $("reviewBanner").classList.remove("show"); window.gamesView.openGame(lastStatus.new_review); };
+$("reviewDismiss").onclick = async () => { await fetch("/api/games/seen", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" }); $("reviewBanner").classList.remove("show"); };
+$("overlayBtn").onclick = async () => {
+  if (lastStatus && lastStatus.overlay && lastStatus.overlay.supported) {
+    await fetch("/api/overlay", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ show: !lastStatus.overlay.visible }) });
+    liveTick();
+  } else window.open("/overlay", "iris-overlay", "width=380,height=640");
+};
+function fillVoices(selected) {
+  const names = window.irisVoice?.voices() || [];
+  $("voiceName").innerHTML = `<option value="">Automatic</option>` + names.map(n => `<option${n === selected ? " selected" : ""}>${esc(n)}</option>`).join("");
+}
+window.irisVoice?.onVoicesChanged(() => fillVoices($("voiceName").value));
+$("voiceTest").onclick = () => { window.irisVoice.configure(true, $("voiceName").value); window.irisVoice.speak("Hey, I'm IRIS. Let's climb."); window.irisVoice.configure($("voiceOn").checked, $("voiceName").value); };
+async function checkAppUpdate(force) {
+  try {
+    const u = await (await fetch("/api/app-update" + (force ? "?force=1" : ""))).json();
+    $("versionText").textContent = u.dev_build ? `Version ${u.current} (built from source)` : `Version ${u.current}` + (u.available ? ` · ${u.latest.version} available` : " · up to date");
+    if (u.available && localStorage.getItem("iris-skip") !== u.latest.version) {
+      $("updateText").textContent = `IRIS ${u.latest.version} is available (you have ${u.current}).`;
+      $("updateBanner").classList.add("show");
+    }
+    if (u.error) $("updateText").textContent = u.error;
+  } catch {}
+}
+$("checkUpdate").onclick = () => checkAppUpdate(true);
+$("updateInstall").onclick = async () => {
+  $("updateText").textContent = "Downloading the update… IRIS will close and reopen by itself.";
+  $("updateInstall").disabled = true;
+  const r = await (await fetch("/api/app-update/install", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" })).json();
+  if (!r.started) { $("updateText").textContent = r.error || "Couldn't start the update. Download it from the Releases page instead."; $("updateInstall").disabled = false; }
+};
+$("updateDismiss").onclick = () => { const v = $("updateText").textContent.match(/IRIS (\S+) is/); if (v) localStorage.setItem("iris-skip", v[1]); $("updateBanner").classList.remove("show"); };
+
+refreshStatus().then(s => {
+  if (s && s.app) { pollUpdate(); if (s.needs_setup) openSettings(true); checkAppUpdate(false); loadSettings().catch(() => {}); }
+  if (s && !s.app) $("overlayBtn").style.display = "";
+  liveTick();
+});
 </script>
 <script src="/comps.js"></script>
+<script src="/games.js"></script>
 </body>
 </html>

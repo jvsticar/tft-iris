@@ -30,6 +30,13 @@ class AppConfig:
     riot_api_key: str = ""
     platform: str = "na1"
     auto_update: bool = True
+    riot_id: str = ""            # Name#TAG, for the post-game coach
+    auto_detect: bool = True     # switch In-game mode on/off by itself
+    auto_overlay: bool = True    # show the overlay when a game starts
+    voice: bool = False          # read IRIS's replies aloud
+    voice_name: str = ""
+    pinned_comp: str = ""        # comp shown on the overlay
+    overlay_opacity: float = 0.92
 
 
 def _mask(key: str) -> str:
@@ -74,9 +81,26 @@ class ConfigStore:
             if changes["platform"] != self.config.platform:
                 self.config.platform = changes["platform"]
                 changed.append("platform")
-        if "auto_update" in changes and bool(changes["auto_update"]) != self.config.auto_update:
-            self.config.auto_update = bool(changes["auto_update"])
-            changed.append("auto_update")
+        for key in ("auto_update", "auto_detect", "auto_overlay", "voice"):
+            if key in changes and bool(changes[key]) != getattr(self.config, key):
+                setattr(self.config, key, bool(changes[key]))
+                changed.append(key)
+        for key, limit in (("riot_id", 40), ("voice_name", 120), ("pinned_comp", 120)):
+            if key in changes and isinstance(changes[key], str):
+                value = changes[key].strip()[:limit]
+                if key == "riot_id" and value and "#" not in value:
+                    raise ValueError("Riot ID must look like Name#TAG")
+                if value != getattr(self.config, key):
+                    setattr(self.config, key, value)
+                    changed.append(key)
+        if "overlay_opacity" in changes:
+            try:
+                value = min(1.0, max(0.4, float(changes["overlay_opacity"])))
+            except (TypeError, ValueError):
+                raise ValueError("overlay_opacity must be a number") from None
+            if value != self.config.overlay_opacity:
+                self.config.overlay_opacity = value
+                changed.append("overlay_opacity")
         if changed:
             self.save()
         return changed
@@ -90,6 +114,9 @@ class ConfigStore:
             "riot_api_key": _mask(c.riot_api_key),
             "platform": c.platform,
             "auto_update": c.auto_update,
+            "riot_id": c.riot_id, "auto_detect": c.auto_detect, "auto_overlay": c.auto_overlay,
+            "voice": c.voice, "voice_name": c.voice_name, "pinned_comp": c.pinned_comp,
+            "overlay_opacity": c.overlay_opacity,
             "servers": SERVERS,
         }
 

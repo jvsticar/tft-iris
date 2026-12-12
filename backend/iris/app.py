@@ -8,12 +8,19 @@ from __future__ import annotations
 import os
 import sys
 import threading
+from dataclasses import dataclass
+from typing import Any
 
 import anthropic
 
+from .app_update import AppUpdater, quit_process
 from .appconfig import ConfigStore
 from .assistant import Iris
+from .coach import Coach
+from .games import GameHistory, GameSync
 from .knowledge import Knowledge
+from .library import CompLibrary
+from .live import GameWatcher
 from .server import serve
 from .updater import Updater
 
@@ -25,7 +32,56 @@ def _log_to_file(config: ConfigStore) -> None:
         sys.stdout = sys.stderr = log
 
 
-def build(config: ConfigStore) -> tuple[Iris, Updater]:
+class Overlay:
+    """The small always-on-top window shown over the game. Created hidden at startup."""
+
+    def __init__(self) -> None:
+        self.window: Any = None
+        self.visible = False
+
+    def create(self, webview: Any, url: str) -> None:
+        x, y = None, None
+        try:
+            screen = webview.screens[0]
+            x, y = screen.width - 400, 90
+        except Exception:  # noqa: BLE001 - position is cosmetic
+            pass
+        self.window = webview.create_window(
+            "IRIS overlay", url + "overlay", width=370, height=620, x=x, y=y, min_size=(300, 260),
+            frameless=True, easy_drag=False, on_top=True, hidden=True, background_color="#0d0f14")
+
+    def status(self) -> dict[str, Any]:
+        return {"supported": self.window is not None, "visible": self.visible}
+
+    def show(self) -> None:
+        if self.window is not None:
+            self.window.show()
+            self.visible = True
+
+    def hide(self) -> None:
+        if self.window is not None:
+            self.window.hide()
+            self.visible = False
+
+
+@dataclass
+class App:
+    config: ConfigStore
+    iris: Iris
+    updater: Updater
+    library: CompLibrary
+    coach: Coach
+    watcher: GameWatcher
+    overlay: Overlay
+    app_updater: AppUpdater
+
+    def serve(self, port: int = 0, open_browser: bool = False):
+        return serve(self.iris, port=port, open_browser=open_browser, config=self.config, updater=self.updater,
+                     library=self.library, coach=self.coach, watcher=self.watcher, overlay=self.overlay,
+                     app_updater=self.app_updater, quit_app=quit_process)
+
+
+def build(config: ConfigStore) -> App:
     kb = Knowledge(config.meta_settings())
 
     def client_factory():
@@ -34,26 +90,54 @@ def build(config: ConfigStore) -> tuple[Iris, Updater]:
 
     iris = Iris(kb, client_factory=client_factory)
     updater = Updater(lambda: config.meta_settings())
-    return iris, updater
+    library = CompLibrary(kb)
+    history = GameHistory(kb.settings.data_dir / "my_games.sqlite")
+    sync = GameSync(history, lambda: config.meta_settings(), lambda: config.config.riot_id)
+    coach = Coach(kb, history, sync)
+    overlay = Overlay()
+
+    def on_start(status: dict[str, Any]) -> None:
+        print("TFT game detected")
+        if config.config.auto_detect:
+            iris.set_in_game(True)
+        if not config.config.riot_id and status.get("riot_id"):
+            config.update({"riot_id": status["riot_id"]})  # learned from the game client
+        if config.config.auto_overlay:
+            overlay.show()
+
+    def on_end(recording: dict[str, Any]) -> None:
+        print("TFT game ended")
+        if config.config.auto_detect:
+            iris.set_in_game(False)
+        if config.config.auto_overlay:
+            overlay.hide()
+        coach.after_game(recording)
+
+    watcher = GameWatcher(on_start, on_end)
+    return App(config, iris, updater, library, coach, watcher, overlay, AppUpdater())
 
 
-def auto_update(iris: Iris, updater: Updater, config: ConfigStore) -> None:
-    status = iris.kb.status()
-    if config.config.riot_api_key and config.config.auto_update and updater.needs_update(status["generated_at"]):
-        updater.start()
+def auto_update(app: App) -> None:
+    status = app.iris.kb.status()
+    config = app.config
+    if config.config.riot_api_key and config.config.auto_update and app.updater.needs_update(status["generated_at"]):
+        app.updater.start()
     elif not status["has_static"]:
-        updater.start(static_only=True)  # champion/item lookups work without a Riot key
+        app.updater.start(static_only=True)  # champion/item lookups work without a Riot key
+    if config.config.riot_api_key and config.config.riot_id:
+        app.coach.sync_in_background()
 
 
 def main() -> None:
     config = ConfigStore()
     config.path.parent.mkdir(parents=True, exist_ok=True)
     _log_to_file(config)
-    iris, updater = build(config)
-    server = serve(iris, port=0, open_browser=False, config=config, updater=updater)
+    app = build(config)
+    server = app.serve()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    auto_update(iris, updater, config)
+    auto_update(app)
+    app.watcher.start()
 
     try:
         import webview
@@ -67,9 +151,12 @@ def main() -> None:
             pass
         return
 
-    webview.create_window("IRIS", url, width=1120, height=800, min_size=(760, 560),
-                          background_color="#0d0f14")
-    webview.start()  # returns when the window is closed
+    main_window = webview.create_window("IRIS", url, width=1180, height=820, min_size=(760, 560),
+                                        background_color="#0d0f14")
+    app.overlay.create(webview, url)
+    # Closing the main window quits IRIS, overlay included.
+    main_window.events.closed += lambda: os._exit(0)
+    webview.start()  # returns when every window is closed
     server.shutdown()
 
 

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>IRIS overlay</title>
+<link rel="stylesheet" href="/comps.css">
+<style>
+  :root { --bg: #0d0f14; --panel: #151821; --panel-2: #1c2030; --line: #262b3b; --text: #e6e8ef; --muted: #8a90a6;
+          --accent: #7c5cf0; --accent-2: #f5c451; --err: #f26d6d; --alpha: .92; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: rgba(13,15,20,var(--alpha)); color: var(--text); font: 13px/1.45 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden; border: 1px solid #2b2350; }
+  .bar { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; background: rgba(21,24,33,.95); border-bottom: 1px solid var(--line); cursor: move; }
+  .bar .eye { width: 20px; height: 20px; background: url("/logo.svg") center / contain no-repeat; flex: none; }
+  .bar b { font-size: 12px; letter-spacing: .14em; flex: 1; }
+  .bar button { background: none; border: 0; color: var(--muted); font-size: 14px; cursor: pointer; padding: 0 4px; }
+  .bar button:hover { color: var(--text); }
+  .tabs2 { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs2 button { flex: 1; background: none; border: 0; color: var(--muted); font: inherit; padding: 6px 0; cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs2 button.on { color: var(--text); border-bottom-color: var(--accent-2); }
+  .pane { flex: 1; overflow-y: auto; padding: 10px; display: none; }
+  .pane.on { display: block; }
+  h4 { margin: 0 0 2px; font-size: 14px; }
+  .sub { color: var(--muted); font-size: 11.5px; }
+  .units { display: flex; flex-wrap: wrap; gap: 9px 5px; margin: 10px 0 12px; }
+  .lv { display: grid; grid-template-columns: 44px 1fr; gap: 6px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
+  .lv b { font-size: 12px; } .lv span.stage { display: block; color: var(--muted); font-size: 10px; }
+  .lv .u { display: flex; gap: 3px; flex-wrap: wrap; }
+  .lv .champ.new { box-shadow: 0 0 0 1px var(--accent-2); }
+  .lv .hint { grid-column: 2; color: var(--accent-2); font-size: 11px; }
+  .note2 { color: var(--muted); font-size: 11.5px; margin-top: 8px; }
+  input[type=search] { width: 100%; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 6px 9px; font: inherit; }
+  input[type=search]:focus { outline: none; border-color: var(--accent); }
+  .aug2 { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .aug2 .t { display: flex; gap: 7px; align-items: center; font-weight: 600; }
+  .aug2 img { width: 24px; height: 24px; border-radius: 5px; }
+  .aug2 p { margin: 4px 0 0; color: #c8ccd8; font-size: 12px; white-space: pre-line; }
+  .grid { display: grid; gap: 2px; }
+  .grid img { width: 100%; aspect-ratio: 1; border-radius: 4px; display: block; background: #111; }
+  .grid .h { opacity: .9; } .grid .e { aspect-ratio: 1; }
+  .traits2 { display: flex; flex-wrap: wrap; gap: 4px; }
+  .traits2 span { background: var(--panel-2); border-radius: 5px; padding: 0 6px; font-size: 11px; }
+  .traits2 .gold { color: #f5c451; } .traits2 .silver { color: #c9d1de; } .traits2 .bronze { color: #d49464; } .traits2 .prismatic { color: #9ef3ff; } .traits2 .unique { color: #e8915a; }
+</style>
+</head>
+<body>
+<div class="bar pywebview-drag-region"><div class="eye"></div><b>IRIS</b>
+  <button id="fade" title="Transparency">◐</button><button id="close" title="Hide overlay">✕</button></div>
+<div class="tabs2"><button data-p="comp" class="on">Comp</button><button data-p="aug">Augments</button><button data-p="items">Items</button></div>
+<div class="pane on" id="p-comp"></div>
+<div class="pane" id="p-aug"><input type="search" id="augQ" placeholder="Type an augment name…"><div id="augList"></div>
+  <div class="note2">What it does and which comps usually take it. Augment win rates aren't shown in-game (Riot's rules).</div></div>
+<div class="pane" id="p-items"><div class="sub" style="margin-bottom:6px">Component recipes: row + column.</div><div class="grid" id="itemGrid"></div></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const get = (p) => fetch(p).then(r => r.json());
+let CH = {}, IT = {}, GD = null, pinnedId = null, alpha = .92;
+
+function champ(id, o = {}) {
+  const c = CH[id]; if (!c) return "";
+  const size = o.size || 34;
+  const items = (o.items || []).map(i => IT[i] ? `<img src="${esc(IT[i].icon)}" alt="">` : "").join("");
+  return `<div class="champ cost-${Math.min(c.cost, 5)} ${o.carry ? "carry" : ""} ${o.cls || ""}" style="width:${size}px;height:${size}px;background-image:url('${esc(c.icon)}')" title="${esc(c.name)}">${items ? `<div class="its">${items}</div>` : ""}</div>`;
+}
+
+async function loadComp() {
+  const r = await get("/api/pinned");
+  if (r.opacity) setAlpha(r.opacity, false);
+  const d = r.pinned, el = $("p-comp");
+  if (!d) { pinnedId = null; el.innerHTML = `<div class="note2" style="margin-top:20px;text-align:center">No comp pinned.<br><br>In IRIS, open <b>Comps</b>, pick one and press <b>📌 Pin to overlay</b>.</div>`; return; }
+  if (d.id === pinnedId) return;
+  pinnedId = d.id;
+  const tr = d.traits.filter(t => t.active).map(t => `<span class="${t.style}">${t.count} ${esc(t.name)}</span>`).join("");
+  el.innerHTML = `<h4>${esc(d.name)}</h4><div class="sub">${d.tier ? esc(d.tier) + " tier · " : ""}${esc((d.plan_text || "").replace(/\.$/, ""))}</div>
+    <div class="units">${d.board.map(u => champ(u.unit, { size: 38, items: u.items, carry: u.carry })).join("")}</div>
+    <div class="traits2">${tr}</div>
+    <div style="margin-top:10px">${d.plan.levels.map(lv => `<div class="lv"><div><b>Lv ${lv.level}</b><span class="stage">${esc(lv.stage || "")}</span></div>
+      <div class="u">${lv.units.map(u => champ(u, { size: 26, cls: lv.new.includes(u) ? "new" : "" })).join("")}</div>${lv.hint ? `<div class="hint">${esc(lv.hint)}</div>` : ""}</div>`).join("")}</div>`;
+}
+
+let augTimer;
+$("augQ").addEventListener("input", (e) => {
+  clearTimeout(augTimer);
+  augTimer = setTimeout(async () => {
+    const r = await get("/api/augments?q=" + encodeURIComponent(e.target.value));
+    $("augList").innerHTML = (r.augments || []).map(a => `<div class="aug2"><div class="t">${a.icon ? `<img src="${esc(a.icon)}" alt="">` : ""}${esc(a.name)}</div><p>${esc(a.desc || "")}</p>${a.common_in.length ? `<div class="sub" style="margin-top:4px">Common in: ${a.common_in.map(esc).join(", ")}</div>` : ""}</div>`).join("")
+      || (e.target.value.length >= 2 ? `<div class="note2">No augment matches.</div>` : "");
+  }, 180);
+});
+
+function itemGrid() {
+  const comps = GD.items.filter(i => i.kind === "component" && !/Spatula|Pan/i.test(i.name));
+  const spat = GD.items.filter(i => i.kind === "component" && /Spatula|Pan/i.test(i.name));
+  const all = comps.concat(spat);
+  const done = GD.items.filter(i => i.kind === "completed" || i.kind === "emblem");
+  const find = (a, b) => done.find(i => i.composition.length === 2 && ((i.composition[0] === a && i.composition[1] === b) || (i.composition[0] === b && i.composition[1] === a)));
+  const g = $("itemGrid");
+  g.style.gridTemplateColumns = `repeat(${all.length + 1}, 1fr)`;
+  let html = `<div class="e"></div>` + all.map(c => `<img class="h" src="${esc(c.icon)}" title="${esc(c.name)}" alt="">`).join("");
+  for (const r of all) {
+    html += `<img class="h" src="${esc(r.icon)}" title="${esc(r.name)}" alt="">`;
+    for (const c of all) { const it = find(r.id, c.id); html += it ? `<img src="${esc(it.icon)}" title="${esc(it.name)}" alt="">` : `<div class="e"></div>`; }
+  }
+  g.innerHTML = html;
+}
+
+function setAlpha(a, save = true) {
+  alpha = a; document.documentElement.style.setProperty("--alpha", a);
+  if (save) fetch("/api/settings", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ overlay_opacity: a }) });
+}
+$("fade").onclick = () => setAlpha(alpha > .8 ? .7 : alpha > .6 ? .5 : .92);
+$("close").onclick = () => fetch("/api/overlay", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ show: false }) }).then(r => r.json()).then(s => { if (!s.supported) window.close(); }).catch(() => window.close());
+document.querySelectorAll(".tabs2 button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs2 button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "p-" + b.dataset.p));
+});
+
+(async () => {
+  try { GD = await get("/api/gamedata"); } catch { $("p-comp").innerHTML = `<div class="note2">No game data yet.</div>`; return; }
+  if (GD.error) { $("p-comp").innerHTML = `<div class="note2">${esc(GD.error)}</div>`; return; }
+  CH = Object.fromEntries(GD.champions.map(c => [c.id, c]));
+  IT = Object.fromEntries(GD.items.map(i => [i.id, i]));
+  itemGrid(); loadComp();
+  setInterval(loadComp, 5000);  // picks up a newly pinned comp
+})();
+</script>
+</body>
+</html>

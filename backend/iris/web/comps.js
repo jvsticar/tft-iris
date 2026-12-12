@@ -148,7 +148,7 @@ function renderDetail() {
   let html = `<div class="detail-head">${tierBadge(d)}<div><h2>${esc(d.name)}</h2><div class="detail-sub">${esc(STYLE_LABEL[d.style] || d.style)}`
     + (isMeta && d.final_level ? ` · usually ends level ${d.final_level.most_common}` : "")
     + (!isMeta && d.base_name ? ` · edited from ${esc(d.base_name)}` : "") + `</div></div>`
-    + `<div class="detail-actions"><button class="btn secondary" id="askComp">Ask IRIS</button>`
+    + `<div class="detail-actions"><button class="btn secondary" id="pinComp" title="Show this comp on the in-game overlay">📌 Pin to overlay</button><button class="btn secondary" id="askComp">Ask IRIS</button>`
     + (isMeta ? `<button class="btn" id="copyComp">Copy &amp; edit</button>` : `<button class="btn secondary" id="delComp">Delete</button><button class="btn" id="editComp">Edit</button>`)
     + `</div></div>`;
   if (isMeta) html += `<div class="stats-row"><div class="stat"><b>${d.avg_placement.toFixed(2)}</b><span>Avg place</span></div><div class="stat"><b>${pct(d.top4_rate)}</b><span>Top 4</span></div>`
@@ -175,6 +175,10 @@ function renderDetail() {
   }
   el.innerHTML = html;
   el.scrollTop = 0;
+  $("pinComp").onclick = async () => {
+    try { await api("/api/settings", { pinned_comp: d.id }); $("pinComp").textContent = "📌 Pinned"; }
+    catch (e) { $("pinComp").textContent = "Couldn't pin"; }
+  };
   $("askComp").onclick = () => {
     showView("chat");
     ask(isMeta ? `Break down ${d.name} for me: when it's the right call, how to play the early game into it, and the common mistakes.`
@@ -347,8 +351,11 @@ function showView(name) {
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.view === name));
   $("reset").style.display = name === "chat" ? "" : "none";
   if (name === "comps") { loadAll(); if (!selected && !draft) $("compDetail").innerHTML = emptyDetail(); }
+  if (name === "games") window.gamesView?.open();
 }
 window.showView = showView;
+// Shared with games.js.
+window.irisUI = { champ, itemImg, api, pct, ensureGameData: async () => { if (!GD) await loadAll(); return !!GD; } };
 window.compsModeChanged = () => { if (selected && !draft) openComp(selected); };
 
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));

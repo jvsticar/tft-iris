@@ -28,15 +28,17 @@ jobs:
       - name: Test
         run: python -m pytest -q
 
-      - name: Build IRIS.exe
-        run: pyinstaller packaging/iris.spec --noconfirm --clean
-
       - name: Version
         id: version
         shell: bash
         run: |
           if [ "${{ github.ref_type }}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="0.1.${{ github.run_number }}"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          # The app shows its version and compares it with the latest release to offer updates.
+          printf '"""The app version. Written by CI."""\n\n__version__ = "%s"\n' "$v" > iris/version.py
+
+      - name: Build IRIS.exe
+        run: pyinstaller packaging/iris.spec --noconfirm --clean
 
       - name: Build installer
         run: iscc /DAppVersion=${{ steps.version.outputs.version }} packaging\installer.iss

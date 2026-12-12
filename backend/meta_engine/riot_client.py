@@ -133,5 +133,12 @@ class RiotClient:
             {"start": 0, "count": count, "startTime": start_time},
         ) or []
 
+    def account_by_riot_id(self, game_name: str, tag_line: str) -> dict[str, Any] | None:
+        """Riot ID (Name#TAG) -> account with puuid. Account routing has no 'sea' host."""
+        routing = "asia" if self.settings.region == "sea" else self.settings.region
+        path = (f"/riot/account/v1/accounts/by-riot-id/{urllib.parse.quote(game_name, safe='')}/"
+                f"{urllib.parse.quote(tag_line, safe='')}")
+        return self._get(routing, path)
+
     def match(self, match_id: str) -> dict[str, Any] | None:
         return self._get(self.settings.region, f"/tft/match/v1/matches/{match_id}")

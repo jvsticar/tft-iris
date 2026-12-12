@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 import threading
 import urllib.request
 
@@ -77,9 +78,10 @@ def test_no_key_gives_friendly_message(kb):  # noqa: F811
     assert events == [{"type": "error", "message": NO_KEY_MESSAGE}] and iris.messages == []
 
 
-def test_app_build_uses_saved_key(store, monkeypatch):
+def test_app_build_uses_saved_key(store, monkeypatch, tmp_path):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    iris, _ = build(store)
+    monkeypatch.setenv("TFT_DATA_DIR", str(tmp_path / "data"))
+    iris = build(store).iris
     assert iris.client is None
     store.update({"anthropic_api_key": KEY})
     iris.credentials_changed()
@@ -87,16 +89,21 @@ def test_app_build_uses_saved_key(store, monkeypatch):
 
 
 def test_auto_update_decisions(store, kb):  # noqa: F811
-    started = []
+    started, synced = [], []
     up = Updater(lambda: Settings())
     up.start = lambda static_only=False: started.append(static_only) or True
     iris = Iris(kb, client_factory=lambda: None)
-    auto_update(iris, up, store)          # has data, no Riot key: nothing to do
-    assert started == []
+    app = SimpleNamespace(iris=iris, updater=up, config=store,
+                          coach=SimpleNamespace(sync_in_background=lambda: synced.append(1)))
+    auto_update(app)                      # has data, no Riot key: nothing to do
+    assert started == [] and synced == []
     store.update({"riot_api_key": "RGAPI-x"})
     kb._meta.get()["generated_at"] = 0     # stale
-    auto_update(iris, up, store)
-    assert started == [False]
+    auto_update(app)
+    assert started == [False] and synced == []
+    store.update({"riot_id": "Someone#NA1"})
+    auto_update(app)
+    assert synced == [1]
 
 
 def test_settings_endpoints(kb, store):  # noqa: F811

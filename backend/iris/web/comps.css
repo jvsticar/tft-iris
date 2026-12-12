@@ -144,3 +144,25 @@ table.stats th { color: var(--muted); font-weight: 500; font-size: 11px; text-tr
   .editor { grid-template-columns: 1fr; }
   .picker { position: static; max-height: 420px; }
 }
+
+/* games */
+#gamesView .comp-list { width: 380px; }
+.place { width: 26px; height: 26px; border-radius: 7px; display: inline-grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; background: #3a4160; color: var(--text); margin-right: 3px; }
+.place.p1 { background: #f5c451; color: #1a1300; } .place.p2, .place.p3, .place.p4 { background: #6d58d6; color: #fff; }
+.detail-head .place { width: 34px; height: 34px; font-size: 17px; }
+.trend { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.trend .place { width: 20px; height: 20px; font-size: 11px; border-radius: 5px; }
+.issue { display: inline-block; background: rgba(242,109,109,.12); color: #f5a3a3; border-radius: 6px; padding: 0 6px; margin: 2px 2px 0 0; font-size: 11.5px; }
+ul.findings { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+ul.findings li { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 8px; padding: 7px 12px; font-size: 13.5px; }
+ul.findings.bad li { border-left-color: var(--err); } ul.findings.good li { border-left-color: #4ade80; } ul.findings.info li { border-left-color: var(--accent); }
+table.stats.lobby { max-width: none; } table.stats tr.you td { background: rgba(124,92,240,.12); }
+
+/* banners */
+.banner { display: none; align-items: center; justify-content: center; gap: 12px; font-size: 13px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: rgba(245,196,81,.08); color: var(--accent-2); }
+.banner.show { display: flex; }
+.banner button { background: var(--accent-2); color: #1a1300; border: 0; border-radius: 7px; padding: 3px 10px; font: inherit; font-weight: 600; cursor: pointer; }
+.banner button.x { background: none; color: var(--muted); font-weight: 400; }
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4ade80; margin-right: 5px; box-shadow: 0 0 6px #4ade80; }
+.speak { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 4px; margin-top: 4px; }
+.speak:hover { color: var(--accent-2); }

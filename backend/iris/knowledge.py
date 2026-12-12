@@ -62,6 +62,7 @@ class Knowledge:
         self._meta = _Cached(self.settings.meta_path)
         self.in_game = False
         self.library = None  # set by CompLibrary: the user's saved comps
+        self.coach = None    # set by Coach: the user's own games
 
     # ------------------------------------------------------------ data access
 
@@ -302,6 +303,16 @@ class Knowledge:
             raise ToolError("Saved comps aren't available here.")
         return self.library.my_comps(comp)
 
+    def my_games(self, limit: int = 10) -> dict[str, Any]:
+        if self.coach is None:
+            raise ToolError("Game history isn't available here.")
+        return self.coach.tool_my_games(limit)
+
+    def game_review(self, match_id: str | None = None) -> dict[str, Any]:
+        if self.coach is None:
+            raise ToolError("Game history isn't available here.")
+        return self.coach.tool_game_review(match_id)
+
     def item_stats(self, champion: str, held_items: list[str] | None = None) -> dict[str, Any]:
         api = self._champion(champion)
         held = [self._item(h) for h in (held_items or [])]
@@ -383,6 +394,22 @@ TOOLS: list[dict[str, Any]] = [
         "input_schema": _obj({"comp": {"type": "string", "description": "Name or id of one saved comp."}}, []),
     },
     {
+        "name": "my_games",
+        "description": "The player's own recent games (downloaded from Riot): placement, comp, carry, level, "
+                       "number of issues found, plus trends (average placement, top 4 rate, comps played and how "
+                       "they did, mistakes that repeat across games). Use for 'how am I doing', 'what do I keep "
+                       "doing wrong', 'review my last few games'.",
+        "input_schema": _obj({"limit": {"type": "integer", "description": "How many recent games (default 10)."}}, []),
+    },
+    {
+        "name": "game_review",
+        "description": "Full review of one of the player's games: final board, items, traits, augments with "
+                       "placement stats, level, gold left, the meta comp it matched and how contested it was, "
+                       "the whole lobby, findings (good/bad/info) and the level/gold timeline if it was "
+                       "recorded. Without match_id, reviews their latest game.",
+        "input_schema": _obj({"match_id": {"type": "string"}}, []),
+    },
+    {
         "name": "meta_info",
         "description": "What the data is based on: set, patch(es), number of games, ranks, how tiers are scored.",
         "input_schema": _obj({}, []),
@@ -400,6 +427,8 @@ TOOL_LABELS = {
     "item_stats": "Crunching item stats",
     "meta_info": "Checking the data",
     "my_comps": "Opening your comps",
+    "my_games": "Looking at your games",
+    "game_review": "Reviewing your game",
 }
 
 _TYPES = {"string": str, "integer": int, "array": list, "object": dict}
@@ -434,6 +463,6 @@ def run_tool(kb: Knowledge, name: str, args: dict[str, Any]) -> dict[str, Any]:
     handlers: dict[str, Callable[..., Any]] = {
         "tier_list": kb.tier_list, "search_comps": kb.search_comps, "get_comp": kb.get_comp,
         "lookup": kb.lookup, "item_stats": kb.item_stats, "meta_info": kb.meta_info,
-        "my_comps": kb.my_comps,
+        "my_comps": kb.my_comps, "my_games": kb.my_games, "game_review": kb.game_review,
     }
     return handlers[name](**args)

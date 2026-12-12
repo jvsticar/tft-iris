@@ -22,6 +22,8 @@ UninstallDisplayIcon={app}\IRIS.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; Close a running IRIS before replacing its files (used by in-app updates).
+CloseApplications=yes
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -35,3 +37,16 @@ Name: "{userdesktop}\IRIS"; Filename: "{app}\IRIS.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\IRIS.exe"; Description: "Launch IRIS"; Flags: nowait postinstall skipifsilent
+; In-app updates run the installer with /SILENT /RELAUNCH: start IRIS again afterwards.
+Filename: "{app}\IRIS.exe"; Flags: nowait; Check: ShouldRelaunch
+
+[Code]
+function ShouldRelaunch: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/RELAUNCH') = 0 then
+      Result := True;
+end;
