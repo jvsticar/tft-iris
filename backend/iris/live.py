@@ -5,7 +5,8 @@ PC. IRIS polls it to know when a TFT game starts and ends (to switch on Riot's i
 and show the overlay), and every few seconds saves what it exposes about you (game time, level,
 gold, health) so the post-game review can show a timeline. Nothing is sent anywhere.
 
-The API only describes your own player. IRIS never reads the screen or game memory.
+The API only describes your own player. IRIS never reads game memory; the optional screen reader
+(vision.py) reads gold, round and augment cards from your screen for the post-game review only.
 """
 
 from __future__ import annotations

@@ -48,7 +48,8 @@ class Coach:
                 raise ToolError(f"Game {match_id} isn't downloaded.")
             match, owner = got
             self._cache[key] = review_game(match, owner, self.kb.static, self.kb._meta.get(),
-                                           self.history.recording_for(match), self.kb.in_game)
+                                           self.history.recording_for(match), self.kb.in_game,
+                                           vision=self.history.vision_for(match))
         return self._cache[key]
 
     # ----------------------------------------------------------- write-ups
@@ -125,9 +126,10 @@ class Coach:
 
     def after_game(self, recording: dict[str, Any]) -> None:
         """Called when the watcher sees a game end: save the recording, then fetch the game."""
-        if recording.get("snapshots"):
+        if recording.get("snapshots") or recording.get("vision"):
             self.history.save_recording(recording.get("started_at") or time.time(), recording["ended_at"],
-                                        recording.get("riot_id"), recording["snapshots"])
+                                        recording.get("riot_id"), recording.get("snapshots") or [],
+                                        recording.get("vision"))
         threading.Thread(target=self._fetch_finished_game, daemon=True).start()
 
     def _fetch_finished_game(self) -> None:

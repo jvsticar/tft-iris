@@ -1,13 +1,22 @@
 [project]
 name = "tft-coach"
 version = "0.1.0"
-description = "TFT coach: meta engine (tier list, comp guides, item stats) and IRIS, the chat assistant."
+description = "TFT coach: stats engine, post-game reviews and IRIS, the chat assistant."
 requires-python = ">=3.10"
 dependencies = ["anthropic>=2.20"]  # IRIS only; the meta engine uses the standard library
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
-app = ["pywebview>=5", "psutil>=5"]  # native window for the desktop app
+app = [  # the desktop app: native window, game detection, screen reading (Windows text recognition)
+    "pywebview>=5", "psutil>=5",
+    "winrt-runtime>=2; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=2; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=2; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=2; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=2; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=2; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=2; sys_platform == 'win32'",
+]
 
 [project.scripts]
 tft-meta = "meta_engine.cli:main"

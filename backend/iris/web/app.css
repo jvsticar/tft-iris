@@ -158,3 +158,12 @@ td.expand { text-align: left !important; background: #12151f; padding: 12px 14px
 .writeup-h { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .writeup-h b { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-2); }
 .writeup-h .pill { margin-left: auto; }
+
+.offer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.offer-st { font-weight: 700; color: var(--accent-2); width: 34px; font-size: 13px; }
+.aug-pick.picked { outline: 1px solid var(--accent-2); }
+.aug-pick .tick { font-size: 9px; color: var(--accent-2); letter-spacing: .08em; margin-left: 4px; }
+svg.goldchart { width: 100%; max-width: 680px; height: auto; margin-top: 10px; display: block; }
+svg.goldchart rect { fill: #4b4f6b; } svg.goldchart rect.full { fill: var(--accent-2); }
+svg.goldchart .cap { stroke: rgba(245,196,81,.5); stroke-dasharray: 4 3; }
+svg.goldchart .lbl { fill: var(--muted); font-size: 10px; } svg.goldchart .lv { fill: #9ef3ff; font-size: 10px; font-weight: 700; }

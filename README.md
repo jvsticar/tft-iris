@@ -23,7 +23,9 @@ coach for high-elo players, built from high-rank ranked games (Platinum+ by defa
   **augment selections** (strength at the stage you took them, fit with your line), **line
   selection** (strength, contest, whether another line suited your augments, carry items vs
   best-in-slot) and **economy** (level for the stage, gold left, the level/gold timeline if
-  recorded). IRIS writes it up automatically (needs Claude API credits), plus trends across games.
+  recorded). With screen reading on, it also judges each augment pick against the other cards you
+were offered, and your gold round by round (interest, level timings, roll-downs, HP lost while
+sitting on gold). IRIS writes it up automatically (needs Claude API credits), plus trends across games.
 - **Chat**: ask IRIS about stats, items or your games. She looks things up instead of guessing.
 - **Overlay**: a small always-on-top window with the item recipe grid and an augment text lookup
   (no augment stats in-game). It opens and closes with your games (Borderless or Windowed mode).
@@ -65,4 +67,7 @@ Riot doesn't allow third-party tools to give live, personalized instructions dur
 show augment win rates or placements in-game. IRIS's in-game mode answers as a reference guide
 only, the overlay shows only reference info (item recipes, augment text), and augment
 stats are hidden everywhere while a game is running. Personalized advice belongs in the post-game
-review. IRIS never reads the screen or game memory; game detection uses the League client's local API and Riot's Live Client Data API.
+review. IRIS never reads game memory or touches game files; game detection uses the League client's local API
+and Riot's Live Client Data API. The optional screen reader (Settings) reads your gold, the round
+and the augment cards you're offered from your own screen while you play, shows nothing during the
+game, keeps no images, and only uses what it read in the post-game review.

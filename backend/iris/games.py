@@ -121,14 +121,26 @@ class GameHistory:
     # ------------------------------------------------------- recordings
 
     def save_recording(self, started_at: float, ended_at: float, riot_id: str | None,
-                       snapshots: list[dict[str, Any]]) -> int:
+                       snapshots: list[dict[str, Any]], vision: dict[str, Any] | None = None) -> int:
+        # Older rows hold just the snapshot list; newer ones an object with the screen readings too.
+        body = {"snapshots": snapshots, "vision": vision} if vision else snapshots
         with self._lock:
             cur = self.db.execute("INSERT INTO recordings (started_at, ended_at, riot_id, match_id, snapshots) "
-                                  "VALUES (?,?,?,NULL,?)", (started_at, ended_at, riot_id, json.dumps(snapshots)))
+                                  "VALUES (?,?,?,NULL,?)", (started_at, ended_at, riot_id, json.dumps(body)))
             self.db.commit()
             return int(cur.lastrowid)
 
     def recording_for(self, match: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """The live-client snapshots recorded during this game, if any."""
+        body = self._recording(match)
+        return body.get("snapshots") if isinstance(body, dict) else body
+
+    def vision_for(self, match: dict[str, Any]) -> dict[str, Any] | None:
+        """What the screen reader saw during this game (gold per round, augment offers), if anything."""
+        body = self._recording(match)
+        return body.get("vision") if isinstance(body, dict) else None
+
+    def _recording(self, match: dict[str, Any]) -> Any:
         """The recording whose time window matches this game, if any."""
         info = match["info"]
         start = (info.get("game_datetime") or 0) / 1000

@@ -29,9 +29,11 @@ WRITEUP_PROMPT = """You are IRIS, a TFT coach for Master+ players. Write a post-
 
 Use exactly three sections with these markdown headings: "### Augments", "### Line", "### Economy". Under each,
 2-4 short bullets, each starting with "+" (done well) or "-" (cost you) and grounded in the numbers given.
-Judge augments on their stage and fit with the line; the line on strength, contest and fit with the augments;
-economy on levels, gold spent and the timeline if present. Skip fundamentals; this player is high elo.
-Don't invent anything the facts don't support (e.g. which augments were offered, roll timings without a timeline).
+Judge augments on their stage and fit with the line, and when the augment section has "choices" (the cards that
+were offered, read from the screen), judge each pick against the alternatives offered. Judge the line on strength,
+contest and fit with the augments. Judge economy on levels, gold spent and, when the economy section has "econ"
+(gold per round read from the screen), on interest, level timings by round, roll-downs and HP lost while rich. Skip fundamentals; this player is high elo.
+Don't invent anything the facts don't support (e.g. which augments were offered when there are no "choices").
 End with one line: "**Next game:** " and the single most useful change. Under 220 words."""
 NO_KEY_MESSAGE = "Add your Claude API key in Settings (the gear icon) so I can answer."
 

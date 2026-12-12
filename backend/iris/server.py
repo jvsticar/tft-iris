@@ -32,7 +32,8 @@ WEB_FILES = {"logo.svg": "image/svg+xml", "app.css": "text/css; charset=utf-8",
 
 def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater | None = None,
                  library: GameData | None = None, coach: Any = None, watcher: Any = None,
-                 overlay: Any = None, app_updater: Any = None, quit_app: Callable[[], None] | None = None):
+                 overlay: Any = None, app_updater: Any = None, quit_app: Callable[[], None] | None = None,
+                 screen: Any = None):
     library = library or GameData(iris.kb)
 
     class Handler(BaseHTTPRequestHandler):
@@ -90,6 +91,8 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 out["overlay"] = overlay.status()
             if coach is not None:
                 out["new_review"] = coach.new_review
+            if screen is not None:
+                out["screen"] = screen.status
             return out
 
         def _augments(self, q: str) -> dict[str, Any]:
@@ -195,6 +198,9 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 self._json({"started": coach.sync_in_background(), **coach.sync.status})
             elif path == "/api/games/writeup" and coach:
                 self._call(lambda: coach.write_now(str(data.get("match_id") or "")))
+            elif path == "/api/vision/test" and screen is not None:
+                folder = iris.kb.settings.data_dir.parent / "captures"
+                self._call(lambda: screen.test_capture(folder))
             elif path == "/api/games/seen" and coach:
                 coach.new_review = None
                 self._json({"ok": True})

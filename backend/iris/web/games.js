@@ -78,9 +78,13 @@ async function openGame(id) {
   html += `<div id="writeup"></div>`;
   for (const sec of r.sections || []) {
     html += `<div class="rsec"><div class="rsec-h"><h3>${esc(sec.title)}</h3><span class="grade ${sec.grade}">${GRADE[sec.grade]}</span></div>`;
-    if (sec.key === "augments" && sec.augments?.length) {
+    if (sec.key === "augments" && sec.choices?.length) {
+      html += sec.choices.map(c => `<div class="offer"><span class="offer-st">${esc(c.stage || "")}</span>${c.options.map(o => `<div class="aug-pick${o.picked ? " picked" : ""}">
+        <div><div>${esc(o.name)}${o.picked ? ` <b class="tick">PICKED</b>` : ""}</div><div class="st">${o.stats ? o.stats.avg_placement.toFixed(2) + " avg" + (o.stats.with_line ? ` · ${o.stats.with_line.toFixed(2)} in your line` : "") : "no data"}</div></div></div>`).join("")}${c.rerolled ? `<span class="note">rerolled</span>` : ""}</div>`).join("");
+    } else if (sec.key === "augments" && sec.augments?.length) {
       html += `<div class="aug-picks">${sec.augments.map(a => `<div class="aug-pick">${a.icon ? `<img src="${UI().attr(a.icon)}" alt="">` : ""}<div><div>${esc(a.name)}</div><div class="st">${esc(a.stage || "")}${a.at_stage ? ` · ${a.at_stage.avg_placement.toFixed(2)} avg` : a.overall ? ` · ${a.overall.avg_placement.toFixed(2)} avg` : ""}${a.best_line ? ` · best with ${esc(a.best_line.name)}` : ""}</div></div></div>`).join("")}</div>`;
     }
+    if (sec.key === "economy" && sec.econ) html += goldChart(sec.econ);
     html += `<ul class="pts">${sec.points.map(p => `<li class="${p.kind}">${esc(p.text)}</li>`).join("")}</ul></div>`;
   }
   html += `<h3 class="sec">Lobby</h3><table class="stats lobby"><tr><th>#</th><th>Player</th><th>Line</th><th>Lvl</th><th>Board</th></tr>${r.lobby.map(p => `<tr class="${p.you ? "you" : ""}"><td>${p.placement}</td><td>${esc(p.you ? "You" : p.name || "–")}</td><td>${esc(p.comp || (p.carry ? p.carry + " (other)" : "–"))}</td><td>${p.level ?? ""}</td><td><div class="card-units">${p.units.map(u => champ(u, { size: 22 })).join("")}</div></td></tr>`).join("")}</table>`;
@@ -89,6 +93,25 @@ async function openGame(id) {
   $("gameDetail").scrollTop = 0;
   $("coachBtn").onclick = () => { showView("chat"); ask(`Let's talk about my game ${r.match_id} (${ordinal(r.placement)} place). What decided it, and what should I do differently next time?`); };
   showWriteup(r.match_id, r.writeup);
+}
+
+// Gold at the start of each round (bars) with the 50-gold interest line and level-ups marked.
+function goldChart(econ) {
+  const rs = econ.rounds.filter(r => r.round >= "2-1" || r.round.length > 3);
+  if (!rs.length) return "";
+  const W = 640, H = 120, pad = 18, bw = Math.max(4, Math.min(18, (W - 2 * pad) / rs.length - 2));
+  const max = Math.max(60, ...rs.map(r => r.high));
+  const y = (g) => H - pad - (H - 2 * pad) * g / max;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" class="goldchart"><line x1="${pad}" x2="${W - pad}" y1="${y(50)}" y2="${y(50)}" class="cap"/><text x="${W - pad}" y="${y(50) - 3}" text-anchor="end" class="lbl">50</text>`;
+  let lastLv = null;
+  rs.forEach((r, i) => {
+    const x = pad + i * ((W - 2 * pad) / rs.length);
+    svg += `<rect x="${x}" y="${y(r.start)}" width="${bw}" height="${H - pad - y(r.start)}" class="${r.start >= 50 ? "full" : ""}"><title>${r.round}: ${r.start} → ${r.end} gold, spent ${r.spent}${r.level ? ", level " + r.level : ""}</title></rect>`;
+    if (r.level && r.level !== lastLv && lastLv !== null) svg += `<text x="${x + bw / 2}" y="${y(r.start) - 4}" text-anchor="middle" class="lv">${r.level}</text>`;
+    if (r.round.endsWith("-1")) svg += `<text x="${x}" y="${H - 4}" class="lbl">${r.round}</text>`;
+    lastLv = r.level || lastLv;
+  });
+  return svg + `</svg><div class="note">Gold at the start of each round (hover a bar for details; numbers mark level-ups).</div>`;
 }
 
 function showWriteup(id, w) {

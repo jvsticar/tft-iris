@@ -38,6 +38,7 @@ class AppConfig:
     voice_name: str = ""
     overlay_opacity: float = 0.92
     game_set: str = ""           # "" = automatic, else e.g. "TFTSet18"
+    screen_reading: bool = True  # read gold, round and augment offers from the screen for reviews
     min_rank: str = "platinum"   # lowest rank whose games build the tier list
 
 
@@ -83,7 +84,7 @@ class ConfigStore:
             if changes["platform"] != self.config.platform:
                 self.config.platform = changes["platform"]
                 changed.append("platform")
-        for key in ("auto_update", "auto_detect", "auto_overlay", "voice"):
+        for key in ("auto_update", "auto_detect", "auto_overlay", "voice", "screen_reading"):
             if key in changes and bool(changes[key]) != getattr(self.config, key):
                 setattr(self.config, key, bool(changes[key]))
                 changed.append(key)
@@ -133,7 +134,7 @@ class ConfigStore:
             "riot_id": c.riot_id, "auto_detect": c.auto_detect, "auto_overlay": c.auto_overlay,
             "voice": c.voice, "voice_name": c.voice_name,
             "overlay_opacity": c.overlay_opacity, "game_set": c.game_set,
-            "min_rank": c.min_rank,
+            "min_rank": c.min_rank, "screen_reading": c.screen_reading,
             "servers": SERVERS,
         }
 

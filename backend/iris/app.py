@@ -21,6 +21,7 @@ from .coach import Coach
 from .games import GameHistory, GameSync
 from .knowledge import Knowledge
 from .gamedata import GameData
+from .vision import ScreenWatcher
 from .live import GameWatcher
 from .server import serve
 from .updater import Updater
@@ -75,11 +76,12 @@ class App:
     watcher: GameWatcher
     overlay: Overlay
     app_updater: AppUpdater
+    screen: ScreenWatcher | None = None
 
     def serve(self, port: int = 0, open_browser: bool = False):
         return serve(self.iris, port=port, open_browser=open_browser, config=self.config, updater=self.updater,
                      library=self.library, coach=self.coach, watcher=self.watcher, overlay=self.overlay,
-                     app_updater=self.app_updater, quit_app=quit_process)
+                     app_updater=self.app_updater, quit_app=quit_process, screen=self.screen)
 
 
 def build(config: ConfigStore) -> App:
@@ -97,6 +99,16 @@ def build(config: ConfigStore) -> App:
     coach = Coach(kb, history, sync)
     coach.writer = iris.write_review
     overlay = Overlay()
+    watcher_ref: dict[str, Any] = {}
+
+    def live_player() -> dict[str, Any]:
+        """Level and health from the game's own API, for the screen reader's samples."""
+        data = watcher_ref["w"].client.get("/activeplayer")
+        if not isinstance(data, dict):
+            return {}
+        return {"level": data.get("level"), "health": (data.get("championStats") or {}).get("currentHealth")}
+
+    screen = ScreenWatcher(level_fn=live_player)
 
     def on_start(status: dict[str, Any]) -> None:
         print("TFT game detected")
@@ -106,6 +118,9 @@ def build(config: ConfigStore) -> App:
             config.update({"riot_id": status["riot_id"]})  # learned from the game client
         if config.config.auto_overlay:
             overlay.show()
+        if config.config.screen_reading:
+            names = {api: a["name"] for api, a in kb.static.get("augments", {}).items()}
+            screen.start(names)
 
     def on_end(recording: dict[str, Any]) -> None:
         print("TFT game ended")
@@ -113,10 +128,13 @@ def build(config: ConfigStore) -> App:
             iris.set_in_game(False)
         if config.config.auto_overlay:
             overlay.hide()
+        if screen.status.get("running") or screen.samples:
+            recording = {**recording, "vision": screen.stop()}
         coach.after_game(recording)
 
     watcher = GameWatcher(on_start, on_end)
-    return App(config, iris, updater, library, coach, watcher, overlay, AppUpdater())
+    watcher_ref["w"] = watcher
+    return App(config, iris, updater, library, coach, watcher, overlay, AppUpdater(), screen)
 
 
 def _older_than(path, hours: float) -> bool:

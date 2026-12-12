@@ -407,3 +407,26 @@ def test_writeups(kb, tmp_path):  # noqa: F811
             break
         _t.sleep(0.02)
     assert coach.writeup("NA1_1") == {"status": "error", "error": "no credits"}
+
+
+def test_review_with_screen_readings(kb, tmp_path):  # noqa: F811
+    m = my_match()
+    me = next(p for p in m["info"]["participants"] if p["puuid"] == "me")
+    picked = me["augments"]
+    others = ([a for a in kb.static["augments"] if a not in picked] + ["X_Unknown1", "X_Unknown2"])[:2]
+    rows = []
+    for i, (rnd, g, lv) in enumerate([("2-1", 4, 4), ("2-3", 20, 5), ("3-2", 52, 6), ("3-5", 60, 7), ("4-2", 70, 8),
+                                      ("4-2", 10, 8)]):
+        rows.append({"t": i, "round": rnd, "gold": g, "level": lv, "health": 100 - i})
+    vision = {"samples": rows, "augment_offers": [{"round": "2-1", "t": 0, "slots": [[picked[0]], [others[0]], [others[1]]]}]}
+    hist = GameHistory(tmp_path / "v.sqlite")
+    hist.add(m, "me")
+    start = m["info"]["game_datetime"] / 1000
+    hist.save_recording(start, start + 1800, "Me#NA1", [], vision)
+    assert hist.vision_for(m) == vision and hist.recording_for(m) == []
+    r = review_game(m, "me", kb.static, kb.meta, vision=vision)
+    eco = next(s for s in r["sections"] if s["key"] == "economy")
+    assert eco["econ"]["level_at"]["8"] == "4-2" and r["watched"]
+    assert not any(p["code"] == "no_timeline" for p in eco["points"])
+    aug = next(s for s in r["sections"] if s["key"] == "augments")
+    assert aug["choices"][0]["picked"] == picked[0] and len(aug["choices"][0]["options"]) == 3

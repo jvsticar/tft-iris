@@ -205,6 +205,9 @@
     <label class="check"><input type="checkbox" id="autoDetect"> Detect TFT games and switch In-game mode by itself</label>
     <small id="detectDiag" style="display:block;margin:-4px 0 8px 26px;color:var(--muted)"></small>
     <label class="check"><input type="checkbox" id="autoOverlay"> Show the overlay while a game is running</label>
+    <label class="check"><input type="checkbox" id="screenReading"> Watch my games for the review: read my gold, the round and the augments I'm offered from the screen</label>
+    <small style="display:block;margin:-4px 0 4px 26px;color:var(--muted)">Nothing is shown during the game and no images are kept; it's analysed afterwards. Play in Borderless or Windowed mode. <a href="#" id="testCapture" style="color:var(--accent-2)">Save a test capture</a></small>
+    <small id="screenDiag" style="display:block;margin:0 0 8px 26px;color:var(--muted)"></small>
     <div class="row" style="justify-content:flex-start;gap:12px"><label class="check"><input type="checkbox" id="voiceOn"> Read IRIS's replies aloud</label>
       <select id="voiceName" style="max-width:240px"></select><button class="btn secondary" type="button" id="voiceTest" style="padding:5px 10px">Test</button></div>
     <div class="row">
@@ -335,7 +338,7 @@ async function loadSettings() {
   $("riotKey").placeholder = st.riot_api_key ? `saved (${st.riot_api_key}) · type to replace` : "RGAPI-…";
   $("platform").innerHTML = Object.entries(st.servers).map(([k, v]) => `<option value="${esc(k)}">${esc(v)} (${esc(k.toUpperCase())})</option>`).join("");
   $("platform").value = st.platform; $("autoUpdate").checked = st.auto_update;
-  $("riotId").value = st.riot_id || ""; $("autoDetect").checked = st.auto_detect; $("autoOverlay").checked = st.auto_overlay;
+  $("riotId").value = st.riot_id || ""; $("autoDetect").checked = st.auto_detect; $("autoOverlay").checked = st.auto_overlay; $("screenReading").checked = st.screen_reading !== false;
   $("voiceOn").checked = st.voice; fillVoices(st.voice_name);
   const sets = await (await fetch("/api/sets")).json();
   $("gameSet").innerHTML = `<option value="">Automatic${sets.current ? " (now " + esc(setLabel(sets.current)) + ")" : ""}</option>`
@@ -353,7 +356,7 @@ $("gear").addEventListener("click", () => openSettings(false));
 $("settingsForm").addEventListener("submit", (e) => { if (e.submitter?.value !== "close") { e.preventDefault(); $("saveBtn").click(); } });
 $("saveBtn").addEventListener("click", async () => {
   const body = { platform: $("platform").value, auto_update: $("autoUpdate").checked, riot_id: $("riotId").value.trim(),
-    auto_detect: $("autoDetect").checked, game_set: $("gameSet").value, min_rank: $("minRank").value, auto_overlay: $("autoOverlay").checked, voice: $("voiceOn").checked, voice_name: $("voiceName").value };
+    auto_detect: $("autoDetect").checked, game_set: $("gameSet").value, min_rank: $("minRank").value, auto_overlay: $("autoOverlay").checked, screen_reading: $("screenReading").checked, voice: $("voiceOn").checked, voice_name: $("voiceName").value };
   if ($("anthropicKey").value.trim()) body.anthropic_api_key = $("anthropicKey").value.trim();
   if ($("riotKey").value.trim()) body.riot_api_key = $("riotKey").value.trim();
   const res = await fetch("/api/settings", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });
@@ -407,6 +410,8 @@ function liveTick() {
     if (live) $("status").innerHTML = `<span class="live-dot"></span>TFT game detected<br>${esc(setLabel(s.set))}`;
     $("overlayBtn").classList.toggle("on", !!(s.overlay && s.overlay.visible));
     $("reviewBanner").classList.toggle("show", !!s.new_review);
+    if (s.screen) $("screenDiag").textContent = s.screen.error ? `Screen reading: ${s.screen.error}`
+      : s.screen.running ? `Screen reading: on · ${s.screen.reads} reads · last: ${s.screen.last || "–"}` : "Screen reading: waiting for a game";
     const d = (s.live && s.live.diagnostics) || {};
     if (s.live) $("detectDiag").textContent = s.live.enabled === false ? "Game detection: off" :
       `Game detection: ${live ? "in a TFT game" : "no TFT game"} · League client ${d.league_client || "?"}` +
@@ -446,6 +451,15 @@ async function checkAppUpdate(force) {
   } catch { $("versionText").textContent = "Couldn't check for updates."; }
   finally { if (force) { btn.disabled = false; btn.textContent = "Check for updates"; } }
 }
+$("testCapture").onclick = async (e) => {
+  e.preventDefault();
+  $("screenDiag").textContent = "Capturing in 3 seconds: switch to the TFT window…";
+  setTimeout(async () => {
+    const r = await (await fetch("/api/vision/test", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" })).json();
+    $("screenDiag").textContent = r.error ? "Test capture: " + r.error
+      : `Test capture saved to ${r.folder}. Read: round "${r.text.round}", gold "${r.text.gold}", cards "${[r.text.aug0, r.text.aug1, r.text.aug2].join(" | ")}"`;
+  }, 3000);
+};
 $("checkUpdate").onclick = () => checkAppUpdate(true);
 $("updateInstall").onclick = async () => {
   $("updateText").textContent = "Downloading the update… IRIS will close and reopen by itself.";

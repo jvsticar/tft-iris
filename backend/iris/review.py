@@ -15,6 +15,7 @@ from meta_engine.analysis.comps import completed_items, main_carry
 from meta_engine.analysis.explorer import AUGMENT_STAGES, closest_comp, comp_vector, stage_of_round
 from meta_engine.storage import Board, parse_patch
 
+from .econ import analyse_econ, augment_choices, augment_points, econ_points
 from .games import QUEUES
 
 COMP_MATCH = 0.5          # cosine similarity needed to call a board "playing" a line
@@ -61,7 +62,8 @@ class _Section:
 
 
 def review_game(match: dict[str, Any], puuid: str, static: dict[str, Any], meta: dict[str, Any] | None,
-                recording: list[dict[str, Any]] | None = None, in_game: bool = False) -> dict[str, Any]:
+                recording: list[dict[str, Any]] | None = None, in_game: bool = False,
+                vision: dict[str, Any] | None = None) -> dict[str, Any]:
     info = match["info"]
     mid = match["metadata"]["match_id"]
     parts = info["participants"]
@@ -142,6 +144,17 @@ def review_game(match: dict[str, Any], puuid: str, static: dict[str, Any], meta:
                     not in_line or best["avg_placement"] <= in_line["avg_placement"] - 0.4):
                 entry["best_line"] = {k: best[k] for k in ("name", "games", "avg_placement")}
         aug_out.append(entry)
+    offers = (vision or {}).get("augment_offers") or []
+    if offers and not in_game and aug_stats:
+        names = {a: _name(static, "augments", a) for o in offers for slot in o.get("slots", []) for a in slot}
+        names.update({a: _name(static, "augments", a) for a in me.augments})
+        choices = augment_choices(offers, me.augments, aug_stats, names, played["id"] if played else None, MIN_GAMES)
+        aug_sec.facts["choices"] = choices
+        if any("verdict" in c for c in choices):   # the comparison with the offered cards says it better
+            aug_sec.points = [p for p in aug_sec.points
+                              if p["code"] not in ("strong_augment", "weak_augment", "ok_augment")]
+        for kind, code, text in augment_points(choices):
+            aug_sec.add(kind, code, text)
     if in_game:
         aug_sec.add("info", "hidden", "Augment stats are hidden while a game is running (Riot's rules).")
     elif not me.augments:
@@ -250,12 +263,17 @@ def review_game(match: dict[str, Any], puuid: str, static: dict[str, Any], meta:
         eco_sec.add("bad", "level_behind_lobby", f"Everyone who outlasted you reached level {min(outlasted_by)}+; "
                     f"you were {me.level}.")
 
+    econ = analyse_econ((vision or {}).get("samples") or [])
+    if econ:
+        eco_sec.facts["econ"] = econ
+        for kind, code, text in econ_points(econ):
+            eco_sec.add(kind, code, text)
     timeline = None
     if recording:
         timeline = [{"t": int(s.get("game_time", 0)), "level": s.get("level"), "gold": s.get("gold"),
                      "health": s.get("health")}
                     for s in recording if s.get("level") is not None or s.get("gold") is not None] or None
-    if timeline:
+    if timeline and not econ:   # the screen reader's per-round view supersedes the coarse timeline
         reached: dict[int, int] = {}
         for s in timeline:
             if s["level"] and s["level"] not in reached:
@@ -280,9 +298,9 @@ def review_game(match: dict[str, Any], puuid: str, static: dict[str, Any], meta:
         peak = max((s["gold"] for s in golds), default=0)
         if peak >= 80:
             eco_sec.add("bad", "hoarded", f"Peaked at {int(peak)} gold: past 50 extra gold earns no interest.")
-    else:
-        eco_sec.add("info", "no_timeline", "No level/gold timeline for this game (it's recorded when IRIS is "
-                    "running during the game).")
+    elif not econ:
+        eco_sec.add("info", "no_timeline", "No gold/round readings for this game (IRIS reads them from your "
+                    "screen when it's running and screen reading is on).")
 
     sections = [s.out() for s in (aug_sec, line_sec, eco_sec)]
     findings = [p for s in sections for p in s["points"]]
@@ -315,9 +333,11 @@ def review_game(match: dict[str, Any], puuid: str, static: dict[str, Any], meta:
         "findings": findings,
         "lobby": lobby,
         "timeline": timeline,
-        "data_note": ("Riot's match data is end-of-game only: it shows the final board and augments in pick order, "
-                      "not your rolls, levels over time or the augments you were offered. "
-                      + ("Timeline from IRIS's recorder." if timeline else "")).strip(),
+        "data_note": ("Riot's match data is end-of-game only (final board, augments in pick order). "
+                      + ("Gold, rounds and augment offers were read from your screen during the game; "
+                         "single readings can be off." if econ or offers else
+                         "Turn on screen reading in Settings to review your gold and the augments you were offered.")),
+        "watched": bool(econ or offers),
         "augment_stats_hidden": in_game,
         "meta_available": bool(comps),
     }
