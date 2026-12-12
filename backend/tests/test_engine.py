@@ -178,3 +178,29 @@ def test_retry_after_429():
     client = RiotClient(settings(), transport=lambda u, h: responses.pop(0), sleep=slept.append)
     assert client.league_entries("master") == []
     assert 2.0 in slept
+
+
+def test_comp_threshold_scales_with_data():
+    from meta_engine.config import Settings
+    from meta_engine.export import comp_min_games
+    s = Settings()
+    assert comp_min_games(191 * 8, s) == 10
+    assert comp_min_games(400, s) == 8
+    assert comp_min_games(50_000, s) == 30
+
+
+def test_small_ladder_is_filled_from_diamond_and_apex_crawled_first():
+    from meta_engine.config import Settings
+    from meta_engine.crawler import refresh_players
+
+    class Client:
+        def league_entries(self, tier):
+            return [{"puuid": f"{tier}-1", "leaguePoints": 10}] if tier == "master" else []
+
+        def league_entries_page(self, tier, division, page):
+            return [{"puuid": f"d{page}-{i}", "leaguePoints": 90} for i in range(3)] if page <= 2 else []
+
+    s = Settings(); s.fill_until_players = 5
+    store = Store(":memory:")
+    assert refresh_players(Client(), store, s, log=lambda m: None) == 7  # 1 master + 3 + 3 diamond
+    assert store.players_to_crawl(6)[0] == "master-1"

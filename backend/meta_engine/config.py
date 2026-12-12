@@ -44,8 +44,8 @@ class Settings:
 
     # Crawl scope
     tiers: tuple[str, ...] = APEX_TIERS
-    matches_per_player: int = 20
-    lookback_days: int = 7
+    matches_per_player: int = 30
+    lookback_days: int = 14
     max_players: int | None = None
     # Re-check a player's match list at most this often.
     player_refresh_hours: float = 6.0
@@ -55,6 +55,15 @@ class Settings:
 
     # Analysis
     min_comp_games: int = 30
+    # With few games (start of a set) a comp needs fewer games to show: games/150, at least this.
+    min_comp_games_floor: int = 8
+    # Early in a set the Master+ ladder is small; Diamond I fills it up to this many players.
+    fill_tier: tuple[str, str] = ("DIAMOND", "I")
+    fill_until_players: int = 1500
+    fill_max_pages: int = 5
+    # Stop fetching after this many new games so an update finishes (~25 min on a personal key);
+    # the next update carries on with the players not reached yet.
+    max_new_matches: int = 1200
     prior_weight: float = 30.0  # games of "average" (4.5) placement mixed into every estimate
 
     @property

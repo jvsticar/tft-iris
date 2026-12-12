@@ -16,6 +16,11 @@ from .storage import Store
 MIN_PATCH_MATCHES = 300
 
 
+def comp_min_games(n_boards: int, settings: Settings) -> int:
+    """How many games a comp needs to be listed: fewer when there's little data, up to min_comp_games."""
+    return max(1, min(settings.min_comp_games, max(settings.min_comp_games_floor, n_boards // 150)))
+
+
 def choose_patches(store: Store, set_core_name: str | None, patch: str | None) -> list[str]:
     if patch:
         return [patch]
@@ -41,7 +46,8 @@ def build_meta(store: Store, static: dict[str, Any], settings: Settings, patch: 
     boards = list(store.boards(patches, static["set"]))
     log(f"  {len(boards)} boards ({len(boards) // 8} matches) from patch(es) {', '.join(patches) or '-'}")
 
-    comps = build_comps(boards, static, settings.min_comp_games, settings.prior_weight)
+    min_games = comp_min_games(len(boards), settings)
+    comps = build_comps(boards, static, min_games, settings.prior_weight)
     return {
         "generated_at": int(time.time()),
         "set": static["set"],
@@ -51,7 +57,7 @@ def build_meta(store: Store, static: dict[str, Any], settings: Settings, patch: 
         "method": {
             "score": f"average placement shrunk toward 4.5 with {settings.prior_weight:g} prior games",
             "tiers": "S < 4.05 <= A < 4.3 <= B < 4.5 <= C < 4.7 <= D",
-            "min_comp_games": settings.min_comp_games,
+            "min_comp_games": min_games,
         },
         "comps": comps,
         "unit_items": unit_item_tables(boards, static, settings.prior_weight),

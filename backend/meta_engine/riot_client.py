@@ -122,6 +122,12 @@ class RiotClient:
         data = self._get(self.settings.platform, f"/tft/league/v1/{tier}", {"queue": "RANKED_TFT"})
         return (data or {}).get("entries", [])
 
+    def league_entries_page(self, tier: str, division: str, page: int) -> list[dict[str, Any]]:
+        """One page (up to ~200 players) of a non-apex tier, e.g. DIAMOND I."""
+        data = self._get(self.settings.platform, f"/tft/league/v1/entries/{tier}/{division}",
+                         {"queue": "RANKED_TFT", "page": page})
+        return data if isinstance(data, list) else []
+
     def puuid_for_summoner(self, summoner_id: str) -> str | None:
         data = self._get(self.settings.platform, f"/tft/summoner/v1/summoners/{summoner_id}")
         return (data or {}).get("puuid")

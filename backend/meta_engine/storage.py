@@ -101,7 +101,8 @@ class Store:
 
     def players_to_crawl(self, refresh_hours: float, limit: int | None = None) -> list[str]:
         cutoff = time.time() - refresh_hours * 3600
-        sql = "SELECT puuid FROM players WHERE last_crawled < ? ORDER BY last_crawled ASC, league_points DESC"
+        sql = ("SELECT puuid FROM players WHERE last_crawled < ? ORDER BY last_crawled ASC, "
+               "(tier IN ('challenger', 'grandmaster', 'master')) DESC, league_points DESC")
         rows = self.db.execute(sql + (" LIMIT ?" if limit else ""), (cutoff, limit) if limit else (cutoff,))
         return [r[0] for r in rows]
 

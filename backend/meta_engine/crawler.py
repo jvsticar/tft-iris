@@ -24,6 +24,20 @@ def refresh_players(client: RiotClient, store: Store, settings: Settings,
                 total += 1
         store.commit()
         log(f"  {tier}: {len(entries)} players")
+    if settings.fill_tier and total < settings.fill_until_players:
+        tier, division = settings.fill_tier
+        added = 0
+        for page in range(1, settings.fill_max_pages + 1):
+            entries = client.league_entries_page(tier, division, page)
+            for e in entries:
+                if e.get("puuid"):
+                    store.upsert_player(e["puuid"], f"{tier.lower()} {division}", e.get("leaguePoints"))
+                    added += 1
+            store.commit()
+            if not entries or total + added >= settings.fill_until_players:
+                break
+        log(f"  {tier.title()} {division}: {added} players (the Master+ ladder is still small this early in the set)")
+        total += added
     return total
 
 
@@ -50,9 +64,14 @@ def crawl_matches(client: RiotClient, store: Store, settings: Settings,
                 continue
             store.add_match(match)
             stats["new_matches"] += 1
+            if settings.max_new_matches and stats["new_matches"] >= settings.max_new_matches:
+                break
         store.mark_crawled(puuid)
         store.commit()
         stats["players"] += 1
+        if settings.max_new_matches and stats["new_matches"] >= settings.max_new_matches:
+            log(f"  reached {settings.max_new_matches} new games; the next update continues from here")
+            break
         if n % 25 == 0:
             log(f"  {n}/{len(players)} players, {stats['new_matches']} new matches")
     return stats
