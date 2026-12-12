@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRIS</title>
+<style>
+  :root {
+    --bg: #0d0f14; --panel: #151821; --panel-2: #1c2030; --line: #262b3b;
+    --text: #e6e8ef; --muted: #8a90a6; --accent: #8b7cf6; --accent-2: #4fd1c5;
+    --warn: #f5b454; --err: #f26d6d;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(1200px 600px at 50% -200px, #1a1836 0%, var(--bg) 60%);
+    color: var(--text); font: 15px/1.55 "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 14px 22px;
+    border-bottom: 1px solid var(--line); background: rgba(13,15,20,.7); backdrop-filter: blur(8px);
+  }
+  .eye {
+    width: 38px; height: 38px; border-radius: 50%; flex: none; position: relative;
+    background: radial-gradient(circle at 50% 50%, #0d0f14 0 22%, var(--accent-2) 23% 34%, var(--accent) 35% 62%, #2a2550 63% 100%);
+    box-shadow: 0 0 18px rgba(139,124,246,.45);
+  }
+  .eye.busy { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 30px rgba(79,209,197,.7); transform: scale(1.06); } }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: .18em; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+  .spacer { flex: 1; }
+  .status { font-size: 12px; color: var(--muted); text-align: right; }
+  .toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
+  .toggle input { display: none; }
+  .switch { width: 38px; height: 22px; border-radius: 11px; background: var(--panel-2); border: 1px solid var(--line); position: relative; transition: .2s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: .2s; }
+  .toggle input:checked + .switch { background: rgba(245,180,84,.2); border-color: var(--warn); }
+  .toggle input:checked + .switch::after { left: 18px; background: var(--warn); }
+  .toggle input:checked ~ span { color: var(--warn); }
+  button.ghost { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px; }
+  button.ghost:hover { color: var(--text); border-color: var(--muted); }
+
+  main { flex: 1; overflow-y: auto; }
+  #log { max-width: 820px; margin: 0 auto; padding: 26px 20px 10px; display: flex; flex-direction: column; gap: 16px; }
+  .msg { display: flex; gap: 12px; align-items: flex-start; }
+  .msg.user { justify-content: flex-end; }
+  .bubble { padding: 11px 15px; border-radius: var(--radius); max-width: 85%; overflow-wrap: anywhere; }
+  .user .bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 4px; white-space: pre-wrap; }
+  .iris .bubble { background: var(--panel); border: 1px solid var(--line); border-top-left-radius: 4px; }
+  .iris .eye { width: 26px; height: 26px; margin-top: 4px; box-shadow: none; }
+  .bubble p { margin: 0 0 .6em; } .bubble p:last-child { margin-bottom: 0; }
+  .bubble ul, .bubble ol { margin: .2em 0 .6em; padding-left: 1.3em; }
+  .bubble h3, .bubble h4 { margin: .6em 0 .3em; font-size: 15px; color: var(--accent-2); }
+  .bubble code { background: var(--panel-2); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
+  .bubble table { border-collapse: collapse; margin: .4em 0 .7em; font-size: 14px; }
+  .bubble th, .bubble td { border: 1px solid var(--line); padding: 4px 9px; text-align: left; }
+  .bubble th { background: var(--panel-2); }
+  .activity { font-size: 12px; color: var(--muted); margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .activity span { background: var(--panel-2); border-radius: 20px; padding: 2px 9px; }
+  .error { color: var(--err); font-size: 14px; }
+  .typing::after { content: "▍"; animation: blink 1s steps(1) infinite; color: var(--accent-2); }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .welcome { text-align: center; color: var(--muted); padding: 40px 10px 10px; }
+  .welcome .eye { width: 72px; height: 72px; margin: 0 auto 16px; }
+  .welcome h2 { color: var(--text); margin: 0 0 6px; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+  .chips button { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 20px; padding: 7px 13px; cursor: pointer; font: inherit; font-size: 13px; }
+  .chips button:hover { border-color: var(--accent); }
+
+  footer { padding: 12px 20px 18px; }
+  form { max-width: 820px; margin: 0 auto; display: flex; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 8px 8px 14px; }
+  form:focus-within { border-color: var(--accent); }
+  textarea { flex: 1; resize: none; background: none; border: 0; outline: 0; color: var(--text); font: inherit; max-height: 160px; padding: 6px 0; }
+  form button { background: var(--accent); border: 0; color: #fff; border-radius: 10px; padding: 0 16px; font: inherit; font-weight: 600; cursor: pointer; }
+  form button:disabled { opacity: .45; cursor: default; }
+  .hint { max-width: 820px; margin: 6px auto 0; font-size: 11px; color: var(--muted); text-align: center; }
+  .ingame-banner { display: none; background: rgba(245,180,84,.1); border-bottom: 1px solid rgba(245,180,84,.35); color: var(--warn); font-size: 12px; text-align: center; padding: 5px; }
+  body.ingame .ingame-banner { display: block; }
+</style>
+</head>
+<body>
+<header>
+  <div class="eye" id="logo"></div>
+  <div class="brand"><h1>IRIS</h1><p id="expansion">Intelligent Review &amp; Insight System</p></div>
+  <div class="spacer"></div>
+  <div class="status" id="status">connecting…</div>
+  <label class="toggle" title="Turns on Riot's in-game rules. This will switch automatically once the game detector is built.">
+    <input type="checkbox" id="ingame"><div class="switch"></div><span>In game</span>
+  </label>
+  <button class="ghost" id="reset" title="Start a new conversation">New chat</button>
+</header>
+<div class="ingame-banner">In-game mode: IRIS answers as a reference guide, with no live calls and no augment stats.</div>
+
+<main id="scroller">
+  <div id="log">
+    <div class="welcome" id="welcome">
+      <div class="eye"></div>
+      <h2>Hey, I'm IRIS.</h2>
+      <div>Ask me about comps, items, traits, augments, or anything TFT.</div>
+      <div class="chips">
+        <button>What are the best comps right now?</button>
+        <button>What can I play with a Rebel emblem?</button>
+        <button>Best items for Jinx if I already have Guinsoo's and a glove?</button>
+        <button>When should I slam items vs hold components?</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <form id="form">
+    <textarea id="input" rows="1" placeholder="Ask IRIS…" autofocus></textarea>
+    <button id="send" type="submit">Send</button>
+  </form>
+  <div class="hint">Enter to send · Shift+Enter for a new line</div>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $("log"), input = $("input"), form = $("form"), send = $("send");
+let busy = false;
+
+// ---------- markdown (escape first, then a small safe subset) ----------
+function esc(s) { return s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+}
+function markdown(src) {
+  const lines = src.replace(/\r/g, "").split("\n"); const out = []; let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim()));
+      let html = "<table><tr>" + cells(line).map(c => `<th>${c}</th>`).join("") + "</tr>"; i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { html += "<tr>" + cells(lines[i]).map(c => `<td>${c}</td>`).join("") + "</tr>"; i++; }
+      out.push(html + "</table>"); continue;
+    }
+    if (/^\s*[-*] /.test(line)) { const items = []; while (i < lines.length && /^\s*[-*] /.test(lines[i])) items.push(`<li>${inline(lines[i++].replace(/^\s*[-*] /, ""))}</li>`); out.push(`<ul>${items.join("")}</ul>`); continue; }
+    if (/^\s*\d+[.)] /.test(line)) { const items = []; while (i < lines.length && /^\s*\d+[.)] /.test(lines[i])) items.push(`<li>${inline(lines[i++].replace(/^\s*\d+[.)] /, ""))}</li>`); out.push(`<ol>${items.join("")}</ol>`); continue; }
+    const h = line.match(/^(#{1,4}) (.*)/); if (h) { out.push(`<h4>${inline(h[2])}</h4>`); i++; continue; }
+    if (!line.trim()) { i++; continue; }
+    const para = []; while (i < lines.length && lines[i].trim() && !/^(\s*[-*] |\s*\d+[.)] |#{1,4} |\s*\|)/.test(lines[i])) para.push(inline(lines[i++]));
+    out.push(`<p>${para.join("<br>")}</p>`);
+  }
+  return out.join("");
+}
+
+// ---------- UI ----------
+function scrollDown() { const m = $("scroller"); m.scrollTop = m.scrollHeight; }
+function addUser(text) {
+  $("welcome")?.remove();
+  const el = document.createElement("div"); el.className = "msg user";
+  el.innerHTML = `<div class="bubble"></div>`; el.querySelector(".bubble").textContent = text;
+  log.appendChild(el); scrollDown();
+}
+function addIris() {
+  const el = document.createElement("div"); el.className = "msg iris";
+  el.innerHTML = `<div class="eye"></div><div class="bubble"><div class="activity"></div><div class="content typing"></div></div>`;
+  log.appendChild(el); scrollDown(); return el;
+}
+function setBusy(b) { busy = b; send.disabled = b; $("logo").classList.toggle("busy", b); }
+
+async function ask(text) {
+  if (busy || !text.trim()) return;
+  addUser(text); setBusy(true);
+  const el = addIris(), content = el.querySelector(".content"), activity = el.querySelector(".activity");
+  let raw = "";
+  try {
+    const res = await fetch("/api/chat", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ message: text }) });
+    if (!res.ok) throw new Error((await res.json()).error || res.statusText);
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        if (!chunk.startsWith("data: ")) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.type === "text") { raw += ev.text; content.innerHTML = markdown(raw); }
+        else if (ev.type === "tool") { const s = document.createElement("span"); s.textContent = ev.label + "…"; activity.appendChild(s); }
+        else if (ev.type === "retry") { raw = ""; content.innerHTML = ""; }
+        else if (ev.type === "error") { const d = document.createElement("div"); d.className = "error"; d.textContent = ev.message; content.after(d); }
+        scrollDown();
+      }
+    }
+  } catch (e) {
+    const d = document.createElement("div"); d.className = "error"; d.textContent = "Couldn't reach IRIS: " + e.message; content.after(d);
+  } finally {
+    content.classList.remove("typing");
+    if (!raw && !el.querySelector(".error")) content.textContent = "…";
+    setBusy(false); input.focus();
+  }
+}
+
+form.addEventListener("submit", (e) => { e.preventDefault(); const t = input.value; input.value = ""; input.style.height = ""; ask(t); });
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px"; });
+document.querySelectorAll(".chips button").forEach(b => b.addEventListener("click", () => ask(b.textContent)));
+
+$("ingame").addEventListener("change", async (e) => {
+  document.body.classList.toggle("ingame", e.target.checked);
+  await fetch("/api/mode", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ in_game: e.target.checked }) });
+});
+$("reset").addEventListener("click", async () => {
+  if (busy) return;
+  await fetch("/api/reset", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" });
+  location.reload();
+});
+
+fetch("/api/status").then(r => r.json()).then(s => {
+  $("expansion").textContent = s.expansion;
+  $("ingame").checked = s.in_game; document.body.classList.toggle("ingame", s.in_game);
+  $("status").innerHTML = !s.has_static ? "no game data yet"
+    : !s.has_meta ? `${esc(s.set)} · no comp data yet`
+    : `${esc(s.set)} · patch ${esc(s.patches.join(", "))}<br>${Number(s.matches).toLocaleString()} games · ${s.comps} comps`;
+}).catch(() => { $("status").textContent = "offline"; });
+</script>
+</body>
+</html>

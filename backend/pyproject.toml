@@ -1,0 +1,22 @@
+[project]
+name = "tft-coach"
+version = "0.1.0"
+description = "TFT coach: meta engine (tier list, comp guides, item stats) and IRIS, the chat assistant."
+requires-python = ">=3.10"
+dependencies = ["anthropic>=2.20"]  # IRIS only; the meta engine uses the standard library
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+tft-meta = "meta_engine.cli:main"
+iris = "iris.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["meta_engine*", "iris*"]
+
+[tool.setuptools.package-data]
+iris = ["web/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

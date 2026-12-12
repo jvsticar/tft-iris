@@ -1,9 +1,30 @@
-# TFT meta engine
+# TFT coach backend
+
+Two parts that share one data folder:
+
+- **IRIS** (Intelligent Review & Insight System): the TFT coach you chat with.
+- **meta engine**: builds the tier list, comp guides and item stats IRIS answers from.
+
+## IRIS
+
+```powershell
+pip install -e .
+ant auth login            # or set ANTHROPIC_API_KEY
+python -m iris            # opens http://127.0.0.1:8765 in your browser
+```
+
+She runs on Claude Opus 5.5 (`IRIS_MODEL` / `IRIS_EFFORT` env vars to change). Her tools are
+lookups over the meta engine's data: tier list, comp search (including "what can I play with an
+X emblem"), comp guides, champion/trait/item/augment lookup, and the item explorer. The
+**In game** switch applies Riot's rules: reference answers only, no live calls, no augment stats.
+It will flip automatically once game detection exists. The server only listens on 127.0.0.1.
+
+## Meta engine
 
 Builds an up-to-date comp tier list, comp guides and item stats from real high-elo ranked games.
 This is step 1 of the TFT coach app; the desktop app reads the `meta.json` it writes.
 
-Pure Python 3.10+, no dependencies. Runs on Windows, macOS and Linux.
+Pure Python 3.10+, standard library only. Runs on Windows, macOS and Linux.
 
 ## Setup
 

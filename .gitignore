@@ -3,5 +3,5 @@ __pycache__/
 .pytest_cache/
 .venv/
 # crawled data and generated output
-meta-engine/data/
+backend/data/
 .env
