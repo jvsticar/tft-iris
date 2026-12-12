@@ -24,8 +24,7 @@ a chat assistant backed by a meta engine built from Master+ ranked games.
 IRIS then downloads game data and builds the tier list in the background (Settings → Data shows
 progress). Keys are stored only on your PC, in `%LOCALAPPDATA%\IRIS\settings.json`.
 
-Every push to `main` builds the app on GitHub Actions (download it from the run's artifacts);
-version tags (`v0.1.0`, ...) publish a release.
+Every push to `main` builds the app on GitHub Actions and publishes it as a new release.
 
 ## Run from source
 
