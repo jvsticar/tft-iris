@@ -119,7 +119,7 @@ function renderList() {
     for (const c of meta) { if (c.tier !== last && !filter.tier) { last = c.tier; } html += card(c); }
   }
   if (!html) html = !LIST.meta.length && !filter.mine
-    ? `<div class="empty-note">No tier list yet: it's built from Master+ games once your Riot key is set (Settings → Update now).<br><br>You can still build your own comps with <b>+ New</b>.</div>`
+    ? `<div class="empty-note">No tier list yet: it's built from ranked games once your Riot key is set (Settings → Update now).<br><br>You can still build your own comps with <b>+ New</b>.</div>`
     : `<div class="empty-note">Nothing matches.</div>`;
   el.innerHTML = html;
   el.querySelectorAll(".card").forEach(c => c.addEventListener("click", () => openComp(c.dataset.id)));
@@ -300,7 +300,7 @@ function fillPicker() {
     const best = (CH[u.unit].best_items || []).filter(i => IT[i]);
     const list = GD.items.filter(i => (q ? i.kind !== "component" : i.kind === pickerKind) && (!q || i.name.toLowerCase().includes(q)));
     const tile = (i) => `<div class="pick" data-item="${attr(i.id)}" title="${attr(i.name)}">${itemImg(i.id, 38)}<span>${esc(i.name)}</span></div>`;
-    grid.innerHTML = (best.length && !q ? `<div class="pick-h">Best on ${esc(CH[u.unit].name)} (Master+ games)</div>` + best.map(i => tile(IT[i])).join("") + `<div class="pick-h">All</div>` : "")
+    grid.innerHTML = (best.length && !q ? `<div class="pick-h">Best on ${esc(CH[u.unit].name)} (ranked games)</div>` + best.map(i => tile(IT[i])).join("") + `<div class="pick-h">All</div>` : "")
       + (list.map(tile).join("") || `<div class="note">No items match.</div>`);
     grid.querySelectorAll(".pick").forEach(p => p.onclick = () => {
       if (u.items.length >= 3) { $("edErr").textContent = "Three items max: click an item slot to remove one."; return; }

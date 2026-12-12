@@ -1,7 +1,7 @@
 # TFT IRIS
 
 **IRIS** (Intelligent Review & Insight System) is a Teamfight Tactics coach for high-elo players:
-a chat assistant backed by a meta engine built from Master+ ranked games.
+a chat assistant backed by a meta engine built from high-rank ranked games (Platinum+ by default, Master+ fetched first).
 
 | Part | Status |
 |---|---|
@@ -20,7 +20,7 @@ a chat assistant backed by a meta engine built from Master+ ranked games.
   guessing, and knows your saved comps and your games.
 - **Comps**: the tier list with each comp's board, items, augments and a level-by-level "when to
   buy" plan. Copy & edit any comp or build your own; pin one to the overlay.
-- **Games**: your recent games, each reviewed against the Master+ meta (comp contest, carry items
+- **Games**: your recent games, each reviewed against the high-rank meta (comp contest, carry items
   and stars, level, unspent gold, augments, near-miss traits, the lobby), plus trends across games.
   Press **Coach me on this game** for IRIS's take.
 - **Overlay**: a small always-on-top window over the game with your pinned comp's plan, an augment

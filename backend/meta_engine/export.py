@@ -53,7 +53,7 @@ def build_meta(store: Store, static: dict[str, Any], settings: Settings, patch: 
         "set": static["set"],
         "patches": patches,
         "sample": {"boards": len(boards), "matches": len(boards) // 8,
-                   "platform": settings.platform, "tiers": list(settings.tiers)},
+                   "platform": settings.platform, "tiers": list(settings.tiers), "min_rank": settings.min_rank},
         "method": {
             "score": f"average placement shrunk toward 4.5 with {settings.prior_weight:g} prior games",
             "tiers": "S < 4.05 <= A < 4.3 <= B < 4.5 <= C < 4.7 <= D",

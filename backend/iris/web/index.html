@@ -186,7 +186,7 @@
     <div class="field">
       <label for="riotKey">Riot API key</label>
       <input type="password" id="riotKey" autocomplete="off" placeholder="RGAPI-…">
-      <small>Used to fetch Master+ games for the tier list. From <a href="https://developer.riotgames.com" target="_blank">developer.riotgames.com</a>. Development keys expire every 24 hours; apply for a free personal key there for daily use.</small>
+      <small>Used to fetch ranked games for the tier list. From <a href="https://developer.riotgames.com" target="_blank">developer.riotgames.com</a>. Development keys expire every 24 hours; apply for a free personal key there for daily use.</small>
     </div>
     <div class="field">
       <label for="platform">Your server</label>
@@ -195,7 +195,17 @@
     <div class="field">
       <label for="gameSet">Game set</label>
       <div style="display:flex;gap:8px"><select id="gameSet" style="flex:1"></select><button class="btn secondary" type="button" id="refreshStatic" title="Download the newest champion, trait and item data">Refresh game data</button></div>
-      <small id="gameSetHint">Automatic picks the newest set in Riot's game files, then follows what ranked games are played on.</small>
+      <small id="gameSetHint" style="display:block">Automatic picks the newest set in Riot's game files, then follows what ranked games are played on.</small>
+    </div>
+    <div class="field">
+      <label for="minRank">Games to learn from</label>
+      <select id="minRank">
+        <option value="master">Master and above</option>
+        <option value="diamond">Diamond and above</option>
+        <option value="emerald">Emerald and above</option>
+        <option value="platinum">Platinum and above</option>
+      </select>
+      <small>Higher ranks are always fetched first. Lower ranks mean more games and comps, sooner.</small>
     </div>
     <div class="field">
       <label for="riotId">Your Riot ID</label>
@@ -341,7 +351,7 @@ async function loadSettings() {
   const sets = await (await fetch("/api/sets")).json();
   $("gameSet").innerHTML = `<option value="">Automatic${sets.current ? " (now " + esc(setLabel(sets.current)) + ")" : ""}</option>`
     + sets.sets.map(x => `<option value="${esc(x.mutator)}">${esc(setLabel(x.mutator))}: ${esc(x.traits.slice(0, 3).join(", "))} · ${esc(x.champions.slice(0, 3).join(", "))}</option>`).join("");
-  $("gameSet").value = st.game_set || "";
+  $("gameSet").value = st.game_set || ""; $("minRank").value = st.min_rank || "platinum";
   window.irisVoice?.configure(st.voice, st.voice_name);
 }
 async function openSettings(firstRun) {
@@ -354,7 +364,7 @@ $("gear").addEventListener("click", () => openSettings(false));
 $("settingsForm").addEventListener("submit", (e) => { if (e.submitter?.value !== "close") { e.preventDefault(); $("saveBtn").click(); } });
 $("saveBtn").addEventListener("click", async () => {
   const body = { platform: $("platform").value, auto_update: $("autoUpdate").checked, riot_id: $("riotId").value.trim(),
-    auto_detect: $("autoDetect").checked, game_set: $("gameSet").value, auto_overlay: $("autoOverlay").checked, voice: $("voiceOn").checked, voice_name: $("voiceName").value };
+    auto_detect: $("autoDetect").checked, game_set: $("gameSet").value, min_rank: $("minRank").value, auto_overlay: $("autoOverlay").checked, voice: $("voiceOn").checked, voice_name: $("voiceName").value };
   if ($("anthropicKey").value.trim()) body.anthropic_api_key = $("anthropicKey").value.trim();
   if ($("riotKey").value.trim()) body.riot_api_key = $("riotKey").value.trim();
   const res = await fetch("/api/settings", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body) });

@@ -13,7 +13,7 @@ import threading
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
-from meta_engine.config import PLATFORM_TO_REGION, Settings, default_data_dir
+from meta_engine.config import MIN_RANKS, PLATFORM_TO_REGION, Settings, default_data_dir
 
 SERVERS = {
     "na1": "North America", "euw1": "Europe West", "eun1": "Europe Nordic & East", "kr": "Korea",
@@ -39,6 +39,7 @@ class AppConfig:
     pinned_comp: str = ""        # comp shown on the overlay
     overlay_opacity: float = 0.92
     game_set: str = ""           # "" = automatic, else e.g. "TFTSet18"
+    min_rank: str = "platinum"   # lowest rank whose games build the tier list
 
 
 def _mask(key: str) -> str:
@@ -94,6 +95,13 @@ class ConfigStore:
             if value != self.config.game_set:
                 self.config.game_set = value
                 changed.append("game_set")
+        if "min_rank" in changes and isinstance(changes["min_rank"], str):
+            value = changes["min_rank"].strip().lower()
+            if value not in MIN_RANKS:
+                raise ValueError("Unknown rank")
+            if value != self.config.min_rank:
+                self.config.min_rank = value
+                changed.append("min_rank")
         for key, limit in (("riot_id", 40), ("voice_name", 120), ("pinned_comp", 120)):
             if key in changes and isinstance(changes[key], str):
                 value = changes[key].strip()[:limit]
@@ -126,6 +134,7 @@ class ConfigStore:
             "riot_id": c.riot_id, "auto_detect": c.auto_detect, "auto_overlay": c.auto_overlay,
             "voice": c.voice, "voice_name": c.voice_name, "pinned_comp": c.pinned_comp,
             "overlay_opacity": c.overlay_opacity, "game_set": c.game_set,
+            "min_rank": c.min_rank,
             "servers": SERVERS,
         }
 
@@ -134,4 +143,5 @@ class ConfigStore:
         s.api_key = self.config.riot_api_key or s.api_key
         s.platform = self.config.platform
         s.game_set = self.config.game_set or s.game_set
+        s.min_rank = self.config.min_rank if self.config.min_rank in MIN_RANKS else s.min_rank
         return s

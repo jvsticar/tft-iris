@@ -189,18 +189,28 @@ def test_comp_threshold_scales_with_data():
     assert comp_min_games(50_000, s) == 30
 
 
-def test_small_ladder_is_filled_from_diamond_and_apex_crawled_first():
+def test_plat_plus_players_and_rank_order():
     from meta_engine.config import Settings
-    from meta_engine.crawler import refresh_players
+    from meta_engine.crawler import refresh_players, tiers_below_master
+
+    assert tiers_below_master("master") == ()
+    assert tiers_below_master("emerald") == ("diamond", "emerald")
+    assert tiers_below_master("platinum") == ("diamond", "emerald", "platinum")
 
     class Client:
+        def __init__(self):
+            self.pages = []
+
         def league_entries(self, tier):
             return [{"puuid": f"{tier}-1", "leaguePoints": 10}] if tier == "master" else []
 
         def league_entries_page(self, tier, division, page):
-            return [{"puuid": f"d{page}-{i}", "leaguePoints": 90} for i in range(3)] if page <= 2 else []
+            self.pages.append((tier, division, page))
+            return [{"puuid": f"{tier}{division}{page}", "leaguePoints": 90}] if page == 1 else []
 
-    s = Settings(); s.fill_until_players = 5
-    store = Store(":memory:")
-    assert refresh_players(Client(), store, s, log=lambda m: None) == 7  # 1 master + 3 + 3 diamond
-    assert store.players_to_crawl(6)[0] == "master-1"
+    s = Settings(); s.min_rank = "platinum"
+    client, store = Client(), Store(":memory:")
+    assert refresh_players(client, store, s, log=lambda m: None) == 13  # 1 master + 3 tiers x 4 divisions
+    assert ("PLATINUM", "IV", 1) in client.pages
+    order = store.players_to_crawl(6)
+    assert order[0] == "master-1" and order[1] == "DIAMONDI1" and order[-1] == "PLATINUMIV1"

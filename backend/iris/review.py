@@ -117,7 +117,7 @@ def review_game(match: dict[str, Any], puuid: str, static: dict[str, Any], meta:
     # --------------------------------------------------------- comp & contest
     if played:
         add("info", "comp", f"Played {played['name']} ({played['tier']} tier, {played['avg_placement']:.2f} avg "
-                            f"over {played['games']} Master+ games).", "comp")
+                            f"over {played['games']} high-rank games).", "comp")
         if contest:
             add("bad" if len(contest) >= 2 else "info", "contested",
                 f"{len(contest)} other player{'s' if len(contest) > 1 else ''} played it too "

@@ -31,7 +31,7 @@ async function load() {
 function emptyDetail() {
   return `<div class="empty-note" style="padding-top:70px;max-width:520px;margin:0 auto">
     <h3 style="color:var(--text)">Post-game coach</h3>
-    IRIS downloads your games from Riot and reviews each one against the Master+ meta: comp choice and contest, carry items and stars, level, unspent gold, augments and near-miss traits.
+    IRIS downloads your games from Riot and reviews each one against the high-rank meta: comp choice and contest, carry items and stars, level, unspent gold, augments and near-miss traits.
     <br><br>${data && !data.riot_id ? "Add your <b>Riot ID</b> (Name#TAG) and Riot API key in Settings (⚙), then press Sync." : "Press <b>Sync</b> to download your recent games."}
     <br><br>While IRIS is open, each TFT game you finish is fetched and reviewed by itself a few minutes after it ends.</div>`;
 }

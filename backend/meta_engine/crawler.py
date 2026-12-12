@@ -5,9 +5,17 @@ from __future__ import annotations
 import time
 from typing import Callable
 
-from .config import RANKED_TFT_QUEUE_ID, Settings
+from .config import DIVISIONS, LADDER_TIERS, RANKED_TFT_QUEUE_ID, Settings
 from .riot_client import RiotClient
 from .storage import Store
+
+
+def tiers_below_master(min_rank: str) -> tuple[str, ...]:
+    """Ladder tiers to add below Master for a minimum rank, e.g. 'emerald' -> (diamond, emerald)."""
+    rank = (min_rank or "master").lower()
+    if rank not in LADDER_TIERS:
+        return ()
+    return LADDER_TIERS[: LADDER_TIERS.index(rank) + 1]
 
 
 def refresh_players(client: RiotClient, store: Store, settings: Settings,
@@ -24,20 +32,20 @@ def refresh_players(client: RiotClient, store: Store, settings: Settings,
                 total += 1
         store.commit()
         log(f"  {tier}: {len(entries)} players")
-    if settings.fill_tier and total < settings.fill_until_players:
-        tier, division = settings.fill_tier
-        added = 0
-        for page in range(1, settings.fill_max_pages + 1):
-            entries = client.league_entries_page(tier, division, page)
-            for e in entries:
-                if e.get("puuid"):
-                    store.upsert_player(e["puuid"], f"{tier.lower()} {division}", e.get("leaguePoints"))
-                    added += 1
-            store.commit()
-            if not entries or total + added >= settings.fill_until_players:
-                break
-        log(f"  {tier.title()} {division}: {added} players (the Master+ ladder is still small this early in the set)")
-        total += added
+    for tier in tiers_below_master(settings.min_rank):
+        for division in DIVISIONS:
+            added = 0
+            for page in range(1, settings.pages_per_division + 1):
+                entries = client.league_entries_page(tier.upper(), division, page)
+                for e in entries:
+                    if e.get("puuid"):
+                        store.upsert_player(e["puuid"], f"{tier} {division}", e.get("leaguePoints"))
+                        added += 1
+                store.commit()
+                if not entries:
+                    break
+            log(f"  {tier} {division}: {added} players")
+            total += added
     return total
 
 

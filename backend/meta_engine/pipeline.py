@@ -62,7 +62,7 @@ def crawl(settings: Settings, log: Log = print) -> dict:
     client = RiotClient(settings)
     store = Store(settings.db_path)
     try:
-        log(f"Reading the {settings.platform.upper()} Master+ ladder…")
+        log(f"Reading the {settings.platform.upper()} ladder ({settings.min_rank.title()}+)…")
         players = refresh_players(client, store, settings, log)
         log(f"{players} players. Fetching their recent ranked games…")
         result = crawl_matches(client, store, settings, log)

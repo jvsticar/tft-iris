@@ -49,6 +49,12 @@ _ANY_PATCH = re.compile(r"(\d+)\.(\d+)")
 UNKNOWN_PATCH = "unknown"
 
 
+_RANKS = ["challenger", "grandmaster", "master"] + [f"{t} {d}" for t in ("diamond", "emerald", "platinum")
+                                                   for d in ("I", "II", "III", "IV")]
+# Highest rank first; anything unknown last.
+RANK_SQL = "CASE tier " + " ".join(f"WHEN '{r}' THEN {i}" for i, r in enumerate(_RANKS)) + f" ELSE {len(_RANKS)} END"
+
+
 def parse_patch(game_version: str | None) -> str:
     """'Linux Version 16.24.733.4524 (...)' -> '16.24'. Never None: unreadable versions are 'unknown'."""
     m = _PATCH.search(game_version or "") or _ANY_PATCH.search(game_version or "")
@@ -101,8 +107,7 @@ class Store:
 
     def players_to_crawl(self, refresh_hours: float, limit: int | None = None) -> list[str]:
         cutoff = time.time() - refresh_hours * 3600
-        sql = ("SELECT puuid FROM players WHERE last_crawled < ? ORDER BY last_crawled ASC, "
-               "(tier IN ('challenger', 'grandmaster', 'master')) DESC, league_points DESC")
+        sql = f"SELECT puuid FROM players WHERE last_crawled < ? ORDER BY last_crawled ASC, {RANK_SQL}, league_points DESC"
         rows = self.db.execute(sql + (" LIMIT ?" if limit else ""), (cutoff, limit) if limit else (cutoff,))
         return [r[0] for r in rows]
 

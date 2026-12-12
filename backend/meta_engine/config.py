@@ -17,6 +17,9 @@ PLATFORM_TO_REGION = {
 
 RANKED_TFT_QUEUE_ID = 1100
 APEX_TIERS = ("challenger", "grandmaster", "master")
+LADDER_TIERS = ("diamond", "emerald", "platinum")  # below Master, highest first
+MIN_RANKS = ("master",) + LADDER_TIERS
+DIVISIONS = ("I", "II", "III", "IV")
 
 
 def default_data_dir() -> Path:
@@ -57,10 +60,10 @@ class Settings:
     min_comp_games: int = 30
     # With few games (start of a set) a comp needs fewer games to show: games/150, at least this.
     min_comp_games_floor: int = 8
-    # Early in a set the Master+ ladder is small; Diamond I fills it up to this many players.
-    fill_tier: tuple[str, str] = ("DIAMOND", "I")
-    fill_until_players: int = 1500
-    fill_max_pages: int = 5
+    # Lowest rank whose games are used: master, diamond, emerald or platinum. Higher ranks are
+    # always fetched first; below Master each division (I-IV) adds up to pages_per_division x ~200 players.
+    min_rank: str = field(default_factory=lambda: os.environ.get("TFT_MIN_RANK", "platinum").lower())
+    pages_per_division: int = 2
     # Stop fetching after this many new games so an update finishes (~25 min on a personal key);
     # the next update carries on with the players not reached yet.
     max_new_matches: int = 1200
