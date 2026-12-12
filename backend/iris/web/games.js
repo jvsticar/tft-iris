@@ -1,13 +1,15 @@
-// Games: your match history, trends and the post-game review. Uses $, esc, ask from index.html
-// and champ/itemImg/api from comps.js (window.irisUI).
+// Review: your match history, trends and the post-game review (augments, line, economy) with
+// IRIS's write-up. Uses $, esc, ask, markdown from index.html and helpers from ui.js (window.irisUI).
 (() => {
 const UI = () => window.irisUI;
 const ISSUE = {
-  contested: "Contested comp", weak_comp: "Low-tier comp", missing_core: "Missing core units",
-  carry_items: "Carry short on items", carry_stars: "Carry under-starred", board_not_full: "Board not full",
-  unbuilt_components: "Unbuilt components", gold_unspent: "Died with gold", under_leveled: "Under-leveled",
-  weak_augment: "Weak augment picks",
+  weak_augment: "Weak augment picks", augment_misfit: "Augments that don't fit the line", better_line: "Line didn't fit augments",
+  line_strength: "Weak line", contested: "Contested line", carry_items: "Carry short on items", board_not_full: "Board not full",
+  unbuilt_components: "Unbuilt components", gold_unspent: "Died with gold", level_behind_stage: "Under-leveled for the stage",
+  level_behind_lobby: "Behind the lobby on levels", hoarded: "Hoarded gold",
 };
+const GRADE = { good: "Good", bad: "Needs work", mixed: "Mixed", neutral: "No verdict" };
+let writeTimer = null;
 let data = null, current = null, pollTimer = null;
 const attr = (s) => esc(String(s ?? ""));
 const place = (p) => `<span class="place p${p}">${p}</span>`;
@@ -30,8 +32,8 @@ async function load() {
 
 function emptyDetail() {
   return `<div class="empty-note" style="padding-top:70px;max-width:520px;margin:0 auto">
-    <h3 style="color:var(--text)">Post-game coach</h3>
-    IRIS downloads your games from Riot and reviews each one against the high-rank meta: comp choice and contest, carry items and stars, level, unspent gold, augments and near-miss traits.
+    <h3 style="color:var(--text)">Post-game review</h3>
+    After every game IRIS downloads it from Riot and writes a review on three things: your <b>augment selections</b>, the <b>line</b> you played, and your <b>economy</b>, each graded against recent high-rank games.
     <br><br>${data && !data.riot_id ? "Add your <b>Riot ID</b> (Name#TAG) and Riot API key in Settings (⚙), then press Sync." : "Press <b>Sync</b> to download your recent games."}
     <br><br>While IRIS is open, each TFT game you finish is fetched and reviewed by itself a few minutes after it ends.</div>`;
 }
@@ -60,34 +62,65 @@ function renderList() {
 }
 
 async function openGame(id) {
-  current = id; renderList();
+  current = id; renderList(); clearTimeout(writeTimer);
   if (data.new_review === id) { UI().api("/api/games/seen", {}); data.new_review = null; window.refreshBanner?.(); }
   let r;
   try { r = await UI().api("/api/games/" + encodeURIComponent(id)); }
   catch (e) { $("gameDetail").innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return; }
-  const { champ, itemImg } = UI();
-  const kinds = { bad: "Cost you", good: "Went well", info: "Worth knowing" };
-  let html = `<div class="detail-head">${place(r.placement)}<div><h2>${r.placement === 1 ? "1st place" : ordinal(r.placement) + " place"}${r.comp ? " · " + esc(r.comp.name) : ""}</h2>
-    <div class="detail-sub">${esc(r.queue)} · ${when(r.game_datetime)} · patch ${esc(r.patch || "?")}${r.comp ? ` · ${esc(r.comp.tier)} tier comp` : ""}</div></div>
-    <div class="detail-actions"><button class="btn" id="coachBtn">Coach me on this game</button></div></div>
-    <div class="stats-row"><div class="stat"><b>${r.level}</b><span>Level</span></div><div class="stat"><b>${esc(r.eliminated_at || "–")}</b><span>${r.placement === 1 ? "Ended" : "Out at"}</span></div>
-    <div class="stat"><b>${r.gold_left}</b><span>Gold left</span></div><div class="stat"><b>${r.damage_to_players ?? "–"}</b><span>Damage dealt</span></div></div>`;
-  html += `<h3 class="sec">Final board</h3><div class="card-units" style="gap:10px;padding-bottom:10px">${r.board.map(u => champ(u.unit, { size: 48, star: u.star, items: u.items, carry: r.carry && r.carry.unit === u.unit })).join("")}</div>`;
-  html += `<div class="traits">${r.traits.map(t => `<div class="trait ${["", "bronze", "bronze", "silver", "unique", "gold", "prismatic"][t.style] || "bronze"}"><span>${t.units} ${esc(t.name)}</span></div>`).join("")}</div>`;
-  for (const k of ["bad", "good", "info"]) {
-    const fs = r.findings.filter(f => f.kind === k);
-    if (fs.length) html += `<h3 class="sec">${kinds[k]}</h3><ul class="findings ${k}">${fs.map(f => `<li>${esc(f.text)}</li>`).join("")}</ul>`;
+  const { champ } = UI();
+  const line = r.comp;
+  let html = `<div class="detail-head">${place(r.placement)}<div><h2>${ordinal(r.placement)} place${line ? " · " + esc(line.name) : ""}</h2>
+    <div class="detail-sub">${esc(r.queue)} · ${when(r.game_datetime)} · patch ${esc(r.patch || "?")}</div></div>
+    <div class="detail-actions"><button class="btn secondary" id="coachBtn">Ask IRIS about this game</button></div></div>
+    <div class="stats-row"><div class="stat"><b>${r.level}</b><span>Level</span></div><div class="stat"><b>${esc(r.eliminated_at || "–")}</b><span>${r.placement === 1 ? "Won" : "Out at"}</span></div>
+    <div class="stat"><b>${r.gold_left}</b><span>Gold left</span></div><div class="stat"><b>${r.damage_to_players ?? "–"}</b><span>Damage dealt</span></div></div>
+    <div class="card-units" style="gap:10px;padding:8px 0 14px">${r.board.map(u => champ(u.unit, { size: 46, star: u.star, items: u.items, carry: r.carry && r.carry.unit === u.unit, showStars: true })).join("")}</div>`;
+  html += `<div id="writeup"></div>`;
+  for (const sec of r.sections || []) {
+    html += `<div class="rsec"><div class="rsec-h"><h3>${esc(sec.title)}</h3><span class="grade ${sec.grade}">${GRADE[sec.grade]}</span></div>`;
+    if (sec.key === "augments" && sec.augments?.length) {
+      html += `<div class="aug-picks">${sec.augments.map(a => `<div class="aug-pick">${a.icon ? `<img src="${UI().attr(a.icon)}" alt="">` : ""}<div><div>${esc(a.name)}</div><div class="st">${esc(a.stage || "")}${a.at_stage ? ` · ${a.at_stage.avg_placement.toFixed(2)} avg` : a.overall ? ` · ${a.overall.avg_placement.toFixed(2)} avg` : ""}${a.best_line ? ` · best with ${esc(a.best_line.name)}` : ""}</div></div></div>`).join("")}</div>`;
+    }
+    html += `<ul class="pts">${sec.points.map(p => `<li class="${p.kind}">${esc(p.text)}</li>`).join("")}</ul></div>`;
   }
-  if (r.augments.length) {
-    html += `<h3 class="sec">Augments</h3>` + (r.augment_stats_hidden ? `<p class="note">Augment stats are hidden while you're in a game.</p>` : "")
-      + `<table class="stats"><tr><th>Augment</th><th>Avg place in this comp</th><th>Avg place overall</th></tr>${r.augments.map(a => `<tr><td>${esc(a.name)}</td><td>${a.in_comp ? a.in_comp.avg_placement.toFixed(2) : "–"}</td><td>${a.overall ? a.overall.avg_placement.toFixed(2) : "–"}</td></tr>`).join("")}</table>`;
-  }
-  html += `<h3 class="sec">Lobby</h3><table class="stats lobby"><tr><th>#</th><th>Player</th><th>Comp</th><th>Lvl</th><th>Board</th></tr>${r.lobby.map(p => `<tr class="${p.you ? "you" : ""}"><td>${p.placement}</td><td>${esc(p.you ? "You" : p.name || "–")}</td><td>${esc(p.comp || (p.carry ? p.carry + " (off-meta)" : "–"))}</td><td>${p.level ?? ""}</td><td><div class="card-units">${p.units.map(u => champ(u, { size: 22 })).join("")}</div></td></tr>`).join("")}</table>`;
-  if (r.timeline) html += `<h3 class="sec">Recorded timeline</h3><p class="note">${r.timeline.length} snapshots from IRIS's recorder.</p>`;
+  html += `<h3 class="sec">Lobby</h3><table class="stats lobby"><tr><th>#</th><th>Player</th><th>Line</th><th>Lvl</th><th>Board</th></tr>${r.lobby.map(p => `<tr class="${p.you ? "you" : ""}"><td>${p.placement}</td><td>${esc(p.you ? "You" : p.name || "–")}</td><td>${esc(p.comp || (p.carry ? p.carry + " (other)" : "–"))}</td><td>${p.level ?? ""}</td><td><div class="card-units">${p.units.map(u => champ(u, { size: 22 })).join("")}</div></td></tr>`).join("")}</table>`;
   html += `<p class="note" style="margin-top:20px">${esc(r.data_note)}</p>`;
   $("gameDetail").innerHTML = html;
   $("gameDetail").scrollTop = 0;
-  $("coachBtn").onclick = () => { showView("chat"); ask(`Coach me on my game ${r.match_id} (${ordinal(r.placement)} place). What decided it, and what should I do differently next time?`); };
+  $("coachBtn").onclick = () => { showView("chat"); ask(`Let's talk about my game ${r.match_id} (${ordinal(r.placement)} place). What decided it, and what should I do differently next time?`); };
+  showWriteup(r.match_id, r.writeup);
+}
+
+function showWriteup(id, w) {
+  if (current !== id) return;
+  const el = $("writeup"); if (!el) return;
+  const head = (extra) => `<div class="writeup-h"><b>IRIS's review</b>${extra || ""}</div>`;
+  if (!w || w.status === "none") {   // not written yet: write it now, automatically
+    el.innerHTML = head() + `<div class="writeup"><p class="note">Writing…</p></div>`;
+    UI().api("/api/games/writeup", { match_id: id }).then(() => pollWriteup(id)).catch(e => showWriteup(id, { status: "error", error: e.message }));
+  } else if (w.status === "writing") {
+    el.innerHTML = head() + `<div class="writeup"><p class="note">Writing…</p></div>`;
+    pollWriteup(id);
+  } else if (w.status === "done") {
+    el.innerHTML = head(`<button class="pill" id="rewrite">Rewrite</button>`) + `<div class="writeup">${markdown(w.text)}</div>`;
+    el.querySelectorAll(".writeup li").forEach(li => {   // "+ ..." / "- ..." bullets become good/bad marks
+      const m = li.innerHTML.match(/^\s*([+\-−])\s+/);
+      if (m) { li.classList.add(m[1] === "+" ? "good" : "bad"); li.innerHTML = li.innerHTML.slice(m[0].length); }
+    });
+    $("rewrite").onclick = () => { el.innerHTML = head() + `<div class="writeup"><p class="note">Writing…</p></div>`;
+      UI().api("/api/games/writeup", { match_id: id }).then(() => pollWriteup(id)); };
+  } else if (w.status === "error") {
+    el.innerHTML = head(`<button class="pill" id="rewrite">Try again</button>`) + `<p class="note">Couldn't write the review: ${esc(w.error || "")}</p>`;
+    $("rewrite").onclick = () => showWriteup(id, { status: "none" });
+  } else {
+    el.innerHTML = `<p class="note">Add your Claude API key in Settings and IRIS will write each review up for you.</p>`;
+  }
+}
+function pollWriteup(id) {
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(async () => {
+    try { showWriteup(id, await UI().api("/api/games/" + encodeURIComponent(id) + "/writeup")); } catch {}
+  }, 2500);
 }
 const ordinal = (n) => n + ({ 1: "st", 2: "nd", 3: "rd" }[n] || "th");
 

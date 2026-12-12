@@ -1,34 +1,35 @@
 # TFT IRIS
 
-**IRIS** (Intelligent Review & Insight System) is a Teamfight Tactics coach for high-elo players:
-a chat assistant backed by a meta engine built from high-rank ranked games (Platinum+ by default, Master+ fetched first).
+**IRIS** (Intelligent Review & Insight System) is a Teamfight Tactics stats explorer and post-game
+coach for high-elo players, built from high-rank ranked games (Platinum+ by default, Master+ fetched first).
 
 | Part | Status |
 |---|---|
-| Meta engine: tier list, comp guides, item stats from Riot match data | built ([backend](backend/README.md)) |
+| Data engine: unit, item, augment and trait stats from Riot match data | built ([backend](backend/README.md)) |
+| Stats tab: tactics.tools-style tables, best-in-slot items per unit, augments by pick stage | built |
+| Post-game review: augments, line and economy graded, written up by IRIS | built |
 | IRIS chat assistant and Windows app (installer, settings, auto data updates) | built |
-| Comp browser and editor, team planner (when to buy) | built |
-| In-game overlay (pinned comp plan, augment lookup, item recipes) | built |
 | Game detection and recorder (automatic In-game mode) | built |
-| Post-game coach (Games tab, reviews, trends, IRIS coaching) | built |
+| In-game overlay (item recipes, augment text) | built |
 | In-app updates | built |
 | Voice: IRIS reads replies aloud | built (speech input: planned) |
 
 ## What's in the app
 
-- **Chat**: ask IRIS anything about the current meta. She looks things up in the data instead of
-  guessing, and knows your saved comps and your games.
-- **Comps**: the tier list with each comp's board, items, augments and a level-by-level "when to
-  buy" plan. Copy & edit any comp or build your own; pin one to the overlay.
-- **Games**: your recent games, each reviewed against the high-rank meta (comp contest, carry items
-  and stars, level, unspent gold, augments, near-miss traits, the lobby), plus trends across games.
-  Press **Coach me on this game** for IRIS's take.
-- **Overlay**: a small always-on-top window over the game with your pinned comp's plan, an augment
-  lookup (what it does, which comps take it) and the item recipe grid. It opens and closes with
-  your games (play TFT in Borderless or Windowed mode so it can sit on top).
-- **Game detection**: IRIS sees when a TFT game starts and ends through Riot's official Live
-  Client Data API (on your PC only), switches In-game mode for you, records your level and gold
-  over time if the game exposes them, and reviews the game a few minutes after it ends.
+- **Stats**: units, items, augments and traits with average placement, top 4, win and play rates.
+  Click a unit for its best 3-item builds, best single items and star levels; an item for its best
+  holders; an augment for how it does at each pick stage (2-1, 3-2, 4-2) and the lines it's best in.
+- **Review**: after every game IRIS downloads it from Riot and reviews three things, each graded:
+  **augment selections** (strength at the stage you took them, fit with your line), **line
+  selection** (strength, contest, whether another line suited your augments, carry items vs
+  best-in-slot) and **economy** (level for the stage, gold left, the level/gold timeline if
+  recorded). IRIS writes it up automatically (needs Claude API credits), plus trends across games.
+- **Chat**: ask IRIS about stats, items or your games. She looks things up instead of guessing.
+- **Overlay**: a small always-on-top window with the item recipe grid and an augment text lookup
+  (no augment stats in-game). It opens and closes with your games (Borderless or Windowed mode).
+- **Game detection**: IRIS sees when a TFT game starts and ends through the League client's local
+  API and Riot's Live Client Data API (on your PC only), switches In-game mode for you, records
+  your level and gold over time if the game exposes them, and reviews the game after it ends.
 
 ## Install (Windows)
 
@@ -40,13 +41,13 @@ a chat assistant backed by a meta engine built from high-rank ranked games (Plat
    [Claude API key](https://platform.claude.com/keys/api-keys), your
    [Riot API key](https://developer.riotgames.com) and pick your server.
 
-IRIS then downloads game data and builds the tier list in the background (Settings → Data shows
+IRIS then downloads game data and builds the stats in the background (Settings → Data shows
 progress). Keys are stored only on your PC, in `%LOCALAPPDATA%\IRIS\settings.json`.
 
 Every push to `main` builds the app on GitHub Actions and publishes it as a new release. IRIS
-checks for new releases and offers **Install & restart**; your settings, comps and games are kept.
+checks for new releases and offers **Install & restart**; your settings and games are kept.
 
-For the post-game coach, add your Riot ID (Name#TAG) in Settings, or just play a game with IRIS
+For post-game reviews, add your Riot ID (Name#TAG) in Settings, or just play a game with IRIS
 open and it fills itself in.
 
 ## Run from source
@@ -62,6 +63,6 @@ python -m meta_engine update  # data refresh from the command line (RIOT_API_KEY
 
 Riot doesn't allow third-party tools to give live, personalized instructions during a game, or to
 show augment win rates or placements in-game. IRIS's in-game mode answers as a reference guide
-only, the overlay shows only what you chose (your pinned comp, augment text, recipes), and augment
+only, the overlay shows only reference info (item recipes, augment text), and augment
 stats are hidden everywhere while a game is running. Personalized advice belongs in the post-game
-review. IRIS never reads the screen or game memory; game detection uses Riot's Live Client Data API.
+review. IRIS never reads the screen or game memory; game detection uses the League client's local API and Riot's Live Client Data API.

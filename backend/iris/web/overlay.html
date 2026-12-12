@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>IRIS overlay</title>
-<link rel="stylesheet" href="/comps.css">
+<link rel="stylesheet" href="/app.css">
 <style>
   :root { --bg: #0d0f14; --panel: #151821; --panel-2: #1c2030; --line: #262b3b; --text: #e6e8ef; --muted: #8a90a6;
           --accent: #7c5cf0; --accent-2: #f5c451; --err: #f26d6d; --alpha: .92; }
@@ -46,45 +46,22 @@
 <body>
 <div class="bar pywebview-drag-region"><div class="eye"></div><b>IRIS</b>
   <button id="fade" title="Transparency">◐</button><button id="close" title="Hide overlay">✕</button></div>
-<div class="tabs2"><button data-p="comp" class="on">Comp</button><button data-p="aug">Augments</button><button data-p="items">Items</button></div>
-<div class="pane on" id="p-comp"></div>
+<div class="tabs2"><button data-p="items" class="on">Items</button><button data-p="aug">Augments</button></div>
 <div class="pane" id="p-aug"><input type="search" id="augQ" placeholder="Type an augment name…"><div id="augList"></div>
-  <div class="note2">What it does and which comps usually take it. Augment win rates aren't shown in-game (Riot's rules).</div></div>
-<div class="pane" id="p-items"><div class="sub" style="margin-bottom:6px">Component recipes: row + column.</div><div class="grid" id="itemGrid"></div></div>
+  <div class="note2">What each augment does. Augment win rates aren't shown in-game (Riot's rules).</div></div>
+<div class="pane on" id="p-items"><div class="sub" style="margin-bottom:6px">Component recipes: row + column.</div><div class="grid" id="itemGrid"></div></div>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const get = (p) => fetch(p).then(r => r.json());
-let CH = {}, IT = {}, GD = null, pinnedId = null, alpha = .92;
-
-function champ(id, o = {}) {
-  const c = CH[id]; if (!c) return "";
-  const size = o.size || 34;
-  const items = (o.items || []).map(i => IT[i] ? `<img src="${esc(IT[i].icon)}" alt="">` : "").join("");
-  return `<div class="champ cost-${Math.min(c.cost, 5)} ${o.carry ? "carry" : ""} ${o.cls || ""}" style="width:${size}px;height:${size}px;background-image:url('${esc(c.icon)}')" title="${esc(c.name)}">${items ? `<div class="its">${items}</div>` : ""}</div>`;
-}
-
-async function loadComp() {
-  const r = await get("/api/pinned");
-  if (r.opacity) setAlpha(r.opacity, false);
-  const d = r.pinned, el = $("p-comp");
-  if (!d) { pinnedId = null; el.innerHTML = `<div class="note2" style="margin-top:20px;text-align:center">No comp pinned.<br><br>In IRIS, open <b>Comps</b>, pick one and press <b>📌 Pin to overlay</b>.</div>`; return; }
-  if (d.id === pinnedId) return;
-  pinnedId = d.id;
-  const tr = d.traits.filter(t => t.active).map(t => `<span class="${t.style}">${t.count} ${esc(t.name)}</span>`).join("");
-  el.innerHTML = `<h4>${esc(d.name)}</h4><div class="sub">${d.tier ? esc(d.tier) + " tier · " : ""}${esc((d.plan_text || "").replace(/\.$/, ""))}</div>
-    <div class="units">${d.board.map(u => champ(u.unit, { size: 38, items: u.items, carry: u.carry })).join("")}</div>
-    <div class="traits2">${tr}</div>
-    <div style="margin-top:10px">${d.plan.levels.map(lv => `<div class="lv"><div><b>Lv ${lv.level}</b><span class="stage">${esc(lv.stage || "")}</span></div>
-      <div class="u">${lv.units.map(u => champ(u, { size: 26, cls: lv.new.includes(u) ? "new" : "" })).join("")}</div>${lv.hint ? `<div class="hint">${esc(lv.hint)}</div>` : ""}</div>`).join("")}</div>`;
-}
+let GD = null, alpha = .92;
 
 let augTimer;
 $("augQ").addEventListener("input", (e) => {
   clearTimeout(augTimer);
   augTimer = setTimeout(async () => {
     const r = await get("/api/augments?q=" + encodeURIComponent(e.target.value));
-    $("augList").innerHTML = (r.augments || []).map(a => `<div class="aug2"><div class="t">${a.icon ? `<img src="${esc(a.icon)}" alt="">` : ""}${esc(a.name)}</div><p>${esc(a.desc || "")}</p>${a.common_in.length ? `<div class="sub" style="margin-top:4px">Common in: ${a.common_in.map(esc).join(", ")}</div>` : ""}</div>`).join("")
+    $("augList").innerHTML = (r.augments || []).map(a => `<div class="aug2"><div class="t">${a.icon ? `<img src="${esc(a.icon)}" alt="">` : ""}${esc(a.name)}</div><p>${esc(a.desc || "")}</p></div>`).join("")
       || (e.target.value.length >= 2 ? `<div class="note2">No augment matches.</div>` : "");
   }, 180);
 });
@@ -117,12 +94,10 @@ document.querySelectorAll(".tabs2 button").forEach(b => b.onclick = () => {
 });
 
 (async () => {
-  try { GD = await get("/api/gamedata"); } catch { $("p-comp").innerHTML = `<div class="note2">No game data yet.</div>`; return; }
-  if (GD.error) { $("p-comp").innerHTML = `<div class="note2">${esc(GD.error)}</div>`; return; }
-  CH = Object.fromEntries(GD.champions.map(c => [c.id, c]));
-  IT = Object.fromEntries(GD.items.map(i => [i.id, i]));
-  itemGrid(); loadComp();
-  setInterval(loadComp, 5000);  // picks up a newly pinned comp
+  get("/api/overlay-settings").then(r => r.opacity && setAlpha(r.opacity, false)).catch(() => {});
+  try { GD = await get("/api/gamedata"); } catch { $("itemGrid").innerHTML = `<div class="note2">No game data yet.</div>`; return; }
+  if (GD.error) { $("itemGrid").innerHTML = `<div class="note2">${esc(GD.error)}</div>`; return; }
+  itemGrid();
 })();
 </script>
 </body>

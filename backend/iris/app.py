@@ -20,7 +20,7 @@ from .assistant import Iris
 from .coach import Coach
 from .games import GameHistory, GameSync
 from .knowledge import Knowledge
-from .library import CompLibrary
+from .gamedata import GameData
 from .live import GameWatcher
 from .server import serve
 from .updater import Updater
@@ -70,7 +70,7 @@ class App:
     config: ConfigStore
     iris: Iris
     updater: Updater
-    library: CompLibrary
+    library: GameData
     coach: Coach
     watcher: GameWatcher
     overlay: Overlay
@@ -91,10 +91,11 @@ def build(config: ConfigStore) -> App:
 
     iris = Iris(kb, client_factory=client_factory)
     updater = Updater(lambda: config.meta_settings())
-    library = CompLibrary(kb)
+    library = GameData(kb)
     history = GameHistory(kb.settings.data_dir / "my_games.sqlite")
     sync = GameSync(history, lambda: config.meta_settings(), lambda: config.config.riot_id)
     coach = Coach(kb, history, sync)
+    coach.writer = iris.write_review
     overlay = Overlay()
 
     def on_start(status: dict[str, Any]) -> None:

@@ -51,7 +51,11 @@ def test_review_compares_to_meta(kb):  # noqa: F811
     # Augment stats disappear in-game.
     hidden = review_game(m, "me", kb.static, kb.meta, in_game=True)
     assert hidden["augment_stats_hidden"] and "overall" not in hidden["augments"][0]
-    assert not any(f["area"] == "augments" for f in hidden["findings"])
+    assert {f["code"] for f in hidden["findings"] if f["area"] == "augments"} == {"hidden"}
+    assert [x["key"] for x in r["sections"]] == ["augments", "line", "economy"]
+    assert all(x["grade"] in ("good", "bad", "mixed", "neutral") for x in r["sections"])
+    assert any(f["area"] == "augments" and f["code"] != "hidden" for f in r["findings"])
+    assert "level_behind_lobby" in codes or "level_behind_stage" in codes or me["level"] >= 7
     with pytest.raises(ValueError):
         review_game(m, "someone-else", kb.static, kb.meta)
 
@@ -271,8 +275,8 @@ def test_app_updater():
 
 def test_new_settings(tmp_path):
     store = ConfigStore(tmp_path / "settings.json")
-    assert set(store.update({"riot_id": "Me#NA1", "voice": True, "pinned_comp": "x", "overlay_opacity": 5})) == \
-        {"riot_id", "voice", "pinned_comp", "overlay_opacity"}
+    assert set(store.update({"riot_id": "Me#NA1", "voice": True, "overlay_opacity": 5})) == \
+        {"riot_id", "voice", "overlay_opacity"}
     assert store.config.overlay_opacity == 1.0
     with pytest.raises(ValueError):
         store.update({"riot_id": "no tag"})
@@ -319,10 +323,12 @@ def test_coach_and_overlay_endpoints(kb, tmp_path):  # noqa: F811
         with pytest.raises(urllib.error.HTTPError):
             get("/api/games/NA1_404")
         assert post("/api/overlay", {"show": True})["visible"] and get("/api/status")["overlay"]["visible"]
-        assert get("/api/pinned")["pinned"] is None
-        comp_id = get("/api/comps")["meta"][0]["id"]
-        post("/api/settings", {"pinned_comp": comp_id})
-        assert get("/api/pinned")["pinned"]["id"] == comp_id
+        stats = get("/api/stats")
+        assert stats["units"] and stats["augments"] and stats["unit_items"]
+        post("/api/mode", {"in_game": True})
+        assert get("/api/stats")["augments"] == [] and get("/api/stats")["augments_hidden"]
+        post("/api/mode", {"in_game": False})
+        assert get("/api/games/NA1_1/writeup")["status"] == "off"
         aug = get("/api/augments?q=good")["augments"]
         assert aug[0]["name"] == "Good Augment" and "avg_placement" not in json.dumps(aug)
         assert get("/api/app-update")["dev_build"]
@@ -367,3 +373,37 @@ def test_game_set_choice(tmp_path, monkeypatch):
     assert store.meta_settings().game_set == "TFTSet18"
     with pytest.raises(ValueError):
         store.update({"game_set": "../etc"})
+
+
+def test_writeups(kb, tmp_path):  # noqa: F811
+    import time as _t
+    coach, _ = make_coach(kb, tmp_path, [my_match("NA1_1", 1)])
+    coach.sync_now()
+    assert coach.writeup("NA1_1")["status"] == "off"
+    seen = []
+
+    def writer(review):
+        seen.append(review)
+        return "### Augments\n- + fine\n### Line\n### Economy\n**Next game:** level earlier."
+
+    coach.writer = writer
+    assert coach.writeup("NA1_1")["status"] == "none"
+    coach.write_now("NA1_1")
+    for _ in range(50):
+        if coach.writeup("NA1_1")["status"] == "done":
+            break
+        _t.sleep(0.02)
+    w = coach.writeup("NA1_1")
+    assert w["status"] == "done" and "Next game" in w["text"] and seen[0]["sections"]
+
+    def broken(review):
+        raise RuntimeError("no credits")
+
+    coach.writer = broken
+    coach.history.db.execute("DELETE FROM writeups")
+    coach.write_now("NA1_1")
+    for _ in range(50):
+        if coach.writeup("NA1_1")["status"] == "error":
+            break
+        _t.sleep(0.02)
+    assert coach.writeup("NA1_1") == {"status": "error", "error": "no credits"}

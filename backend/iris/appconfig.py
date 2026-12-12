@@ -36,7 +36,6 @@ class AppConfig:
     auto_overlay: bool = True    # show the overlay when a game starts
     voice: bool = False          # read IRIS's replies aloud
     voice_name: str = ""
-    pinned_comp: str = ""        # comp shown on the overlay
     overlay_opacity: float = 0.92
     game_set: str = ""           # "" = automatic, else e.g. "TFTSet18"
     min_rank: str = "platinum"   # lowest rank whose games build the tier list
@@ -102,7 +101,7 @@ class ConfigStore:
             if value != self.config.min_rank:
                 self.config.min_rank = value
                 changed.append("min_rank")
-        for key, limit in (("riot_id", 40), ("voice_name", 120), ("pinned_comp", 120)):
+        for key, limit in (("riot_id", 40), ("voice_name", 120)):
             if key in changes and isinstance(changes[key], str):
                 value = changes[key].strip()[:limit]
                 if key == "riot_id" and value and "#" not in value:
@@ -132,7 +131,7 @@ class ConfigStore:
             "platform": c.platform,
             "auto_update": c.auto_update,
             "riot_id": c.riot_id, "auto_detect": c.auto_detect, "auto_overlay": c.auto_overlay,
-            "voice": c.voice, "voice_name": c.voice_name, "pinned_comp": c.pinned_comp,
+            "voice": c.voice, "voice_name": c.voice_name,
             "overlay_opacity": c.overlay_opacity, "game_set": c.game_set,
             "min_rank": c.min_rank,
             "servers": SERVERS,

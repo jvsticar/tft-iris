@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IRIS</title>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/comps.css">
+<link rel="stylesheet" href="/app.css">
 <style>
   :root {
     --bg: #0d0f14; --panel: #151821; --panel-2: #1c2030; --line: #262b3b;
@@ -113,7 +113,7 @@
 <header>
   <div class="eye" id="logo"></div>
   <div class="brand"><h1>IRIS</h1><p id="expansion">Intelligent Review &amp; Insight System</p></div>
-  <nav class="tabs"><button data-view="chat" class="on">Chat</button><button data-view="comps">Comps</button><button data-view="games">Games</button></nav>
+  <nav class="tabs"><button data-view="chat" class="on">Chat</button><button data-view="stats">Stats</button><button data-view="games">Review</button></nav>
   <div class="spacer"></div>
   <div class="status" id="status">connecting…</div>
   <label class="toggle" title="Turns on Riot's in-game rules. This will switch automatically once the game detector is built.">
@@ -133,12 +133,12 @@
     <div class="welcome" id="welcome">
       <div class="eye"></div>
       <h2>Hey, I'm IRIS.</h2>
-      <div>Comps, items, pivots, contested lines: let's find the edge.</div>
+      <div>Stats, best-in-slot items and honest reviews of your games.</div>
       <div class="chips">
-        <button>What are the best comps right now?</button>
-        <button>What can I play with a Rebel emblem?</button>
+        <button>Review my last game.</button>
+        <button>What do I keep getting wrong across my recent games?</button>
         <button>Best items for Jinx if I already have Guinsoo's and a glove?</button>
-        <button>Which strong comps can I flex between on the same items?</button>
+        <button>Which 2-1 augments perform best right now?</button>
       </div>
     </div>
   </div>
@@ -158,19 +158,8 @@
   <div class="comp-detail" id="gameDetail"></div>
 </section>
 
-<section class="view" id="compsView">
-  <aside class="comp-list">
-    <div class="comp-tools">
-      <input type="search" id="compSearch" placeholder="Search comps, champions, traits…">
-      <div class="filters" id="tierFilter">
-        <button class="pill on" data-tier="">All</button><button class="pill" data-tier="S">S</button><button class="pill" data-tier="A">A</button>
-        <button class="pill" data-tier="B">B</button><button class="pill" data-tier="C">C</button><button class="pill" id="mineFilter">Mine</button>
-        <button class="pill add" id="newComp">+ New</button>
-      </div>
-    </div>
-    <div class="cards" id="compCards"></div>
-  </aside>
-  <div class="comp-detail" id="compDetail"></div>
+<section class="view" id="statsView">
+  <div class="stats-page" id="statsPage"></div>
 </section>
 
 
@@ -327,7 +316,7 @@ document.querySelectorAll(".chips button").forEach(b => b.addEventListener("clic
 $("ingame").addEventListener("change", async (e) => {
   document.body.classList.toggle("ingame", e.target.checked);
   await fetch("/api/mode", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ in_game: e.target.checked }) });
-  window.compsModeChanged?.();
+  window.statsView?.modeChanged();
 });
 $("reset").addEventListener("click", async () => {
   if (busy) return;
@@ -400,10 +389,10 @@ function refreshStatus() { return fetch("/api/status").then(r => r.json()).then(
   $("ingame").checked = s.in_game; document.body.classList.toggle("ingame", s.in_game);
   $("status").innerHTML = !s.has_static ? "no game data yet"
     : !s.has_meta ? `${esc(setLabel(s.set))} · no comp data yet`
-    : `${esc(setLabel(s.set))} · patch ${esc(s.patches.join(", "))}<br>${Number(s.matches).toLocaleString()} games · ${s.comps} comps`;
+    : `${esc(setLabel(s.set))} · patch ${esc(s.patches.join(", "))}<br>${Number(s.matches).toLocaleString()} games`;
   $("dataStatus").textContent = !s.has_static ? "No game data yet."
     : !s.has_meta ? `${setLabel(s.set)} game data. No tier list yet: add a Riot key and update.`
-    : `${setLabel(s.set)}, patch ${s.patches.join(", ")}: ${Number(s.matches).toLocaleString()} games, ${s.comps} comps. Updated ${new Date(s.generated_at * 1000).toLocaleString()}.`;
+    : `${setLabel(s.set)}, patch ${s.patches.join(", ")}: ${Number(s.matches).toLocaleString()} games. Updated ${new Date(s.generated_at * 1000).toLocaleString()}.`;
   if (s.traits_pending) $("dataStatus").textContent += " Champion traits aren't published for this set yet: IRIS works them out from ranked games on the next update (needs a Riot key).";
   $("gear").style.display = s.app ? "" : "none";
   return s;
@@ -472,7 +461,8 @@ refreshStatus().then(s => {
   liveTick();
 });
 </script>
-<script src="/comps.js"></script>
+<script src="/ui.js"></script>
+<script src="/stats.js"></script>
 <script src="/games.js"></script>
 </body>
 </html>

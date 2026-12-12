@@ -61,7 +61,6 @@ class Knowledge:
         self._static = _Cached(self.settings.static_path)
         self._meta = _Cached(self.settings.meta_path)
         self.in_game = False
-        self.library = None  # set by CompLibrary: the user's saved comps
         self.coach = None    # set by Coach: the user's own games
 
     # ------------------------------------------------------------ data access
@@ -127,96 +126,46 @@ class Knowledge:
                    if q and q in _norm(a["name"])]
         return min(matches)[1] if matches else None
 
-    def _comp(self, ref: str) -> dict[str, Any]:
-        comps = self.meta["comps"]
-        for c in comps:
-            if c["id"] == ref:
-                return c
-        q = _norm(ref)
-        named = [c for c in comps if q and q in _norm(c["name"])]
-        if named:
-            return min(named, key=lambda c: c["score"])
-        raise ToolError(f"No comp matching '{ref}'. Use tier_list or search_comps to find comp ids.")
-
     def _trait_names_of(self, champ_api: str) -> set[str]:
         return set(self.static["champions"].get(champ_api, {}).get("traits", []))
-
-    # -------------------------------------------------------------- summaries
-
-    def _comp_summary(self, c: dict[str, Any]) -> dict[str, Any]:
-        return {
-            "id": c["id"], "name": c["name"], "tier": c["tier"],
-            "avg_placement": c["avg_placement"], "top4_rate": c["top4_rate"],
-            "play_rate": c.get("play_rate"), "games": c["games"],
-            "carries": [u["name"] for u in c["carries"]],
-            "final_board": [self.static["champions"].get(u, {}).get("name", u) for u in c["final_board"]],
-            "play_style": c["play_style"]["style"],
-        }
 
     # ------------------------------------------------------------------ tools
 
     def meta_info(self) -> dict[str, Any]:
         m = self.meta
         return {"set": m["set"], "patches": m["patches"], "sample": m["sample"], "method": m["method"],
-                "generated_at": m["generated_at"], "comp_count": len(m["comps"])}
+                "generated_at": m["generated_at"], "lines_found": len(m["comps"])}
 
-    def tier_list(self, limit: int = 15, tier: str | None = None) -> dict[str, Any]:
-        comps = self.meta["comps"]
-        if tier:
-            comps = [c for c in comps if c["tier"] == tier.upper()]
-        return {"patches": self.meta["patches"], "matches": self.meta["sample"]["matches"],
-                "comps": [self._comp_summary(c) for c in comps[:max(1, min(limit, 60))]]}
-
-    def search_comps(self, trait: str | None = None, champion: str | None = None,
-                     item: str | None = None, max_results: int = 8) -> dict[str, Any]:
-        if not (trait or champion or item):
-            raise ToolError("Give at least one of trait, champion or item.")
-        comps = list(self.meta["comps"])
-        note: dict[str, Any] = {}
-
-        emblem_trait = None
-        if item:
-            item_api = self._item(item)
-            it = self.static["items"][item_api]
-            if it["kind"] == "emblem":
-                trait_name = re.sub(r"\s*Emblem$", "", it["name"])
-                emblem_trait = self._trait(trait_name)
-                note["emblem"] = {"item": it["name"], "trait": self.static["traits"][emblem_trait]["name"],
-                                  "desc": clean_text(it.get("desc"))}
-            else:
-                comps = [c for c in comps if any(
-                    item_api in {i["item"] for i in u["items"]} for u in c["carries"] + c.get("item_holders", []))]
-                note["item"] = it["name"]
-        if trait or emblem_trait:
-            t_api = self._trait(trait) if trait else emblem_trait
-            comps = [c for c in comps if any(t["trait"] == t_api for t in c["traits"])]
-        if champion:
-            ch = self._champion(champion)
-            comps = [c for c in comps if ch in c["final_board"] or ch in {u["unit"] for u in c["flex_units"]}]
-
-        results = []
-        for c in comps[:max(1, min(max_results, 25))]:
-            entry = self._comp_summary(c)
-            if emblem_trait:
-                # Who can hold the emblem: board units that don't already have the trait.
-                tname = self.static["traits"][emblem_trait]["name"]
-                entry["emblem_holder_options"] = [
-                    self.static["champions"][u]["name"] for u in c["final_board"]
-                    if u in self.static["champions"] and tname not in self._trait_names_of(u)
-                    and emblem_trait not in self._trait_names_of(u)]
-                entry["trait_units_in_comp"] = next(t["units"] for t in c["traits"] if t["trait"] == emblem_trait)
-            results.append(entry)
-        return {**note, "matches": len(comps), "comps": results}
-
-    def get_comp(self, comp: str) -> dict[str, Any]:
-        c = dict(self._comp(comp))
-        out_of_game_stats = c.pop("augments_out_of_game_only", [])
-        c["common_augments"] = [self.static["augments"].get(a, {}).get("name", a) for a in c["common_augments"]]
-        if not self.in_game:
-            c["augment_stats"] = out_of_game_stats
-        champs = self.static["champions"]
-        c["final_board"] = [champs.get(u, {}).get("name", u) for u in c["final_board"]]
-        return c
+    def stats(self, kind: str, name: str | None = None, sort: str = "avg_placement", limit: int = 15) -> dict[str, Any]:
+        ex = self.meta.get("explorer")
+        if not ex:
+            raise ToolError("No stats yet: the data needs updating (Settings → Update now).")
+        if kind == "augments" and self.in_game:
+            raise ToolError("Augment stats aren't available while a game is running (Riot's rules).")
+        table = ex.get(kind)
+        rows = list(table.values()) if isinstance(table, dict) else list(table or [])
+        sample = {"games": self.meta["sample"]["matches"], "patches": self.meta["patches"]}
+        if name:
+            q = _norm(name)
+            hits = [r for r in rows if _norm(r["name"]) == q] or [r for r in rows if q and q in _norm(r["name"])]
+            if not hits:
+                raise ToolError(f"No {kind} stats for '{name}' (it may have too few games).")
+            out = [dict(r) for r in hits[:6]]
+            if kind == "units":
+                for r in out:
+                    ui = (self.meta.get("unit_items") or {}).get(r["unit"], {})
+                    r["best_items"] = ui.get("best_items", [])[:8]
+                    r["best_builds"] = ui.get("best_builds", [])[:5]
+            for r in out:
+                r.pop("icon", None)
+            return {**sample, "rows": out}
+        key = sort if sort in ("avg_placement", "top4_rate", "win_rate", "games") else "avg_placement"
+        min_games = max(5, self.meta["sample"]["boards"] // 400)
+        rows = [r for r in rows if r["games"] >= min_games]
+        rows.sort(key=lambda r: r[key] if key == "avg_placement" else -r[key])
+        keep = ("name", "games", "avg_placement", "top4_rate", "win_rate", "play_rate", "cost", "units")
+        return {**sample, "min_games": min_games, "sorted_by": key,
+                "rows": [{k: r[k] for k in keep if k in r} for r in rows[:max(1, min(limit, 60))]]}
 
     def lookup(self, name: str, kind: str | None = None) -> dict[str, Any]:
         st = self.static
@@ -300,11 +249,6 @@ class Knowledge:
                     for c in used_in for s in c["augments_out_of_game_only"] if s["augment"] == api][:6]
         return out
 
-    def my_comps(self, comp: str | None = None) -> dict[str, Any]:
-        if self.library is None:
-            raise ToolError("Saved comps aren't available here.")
-        return self.library.my_comps(comp)
-
     def my_games(self, limit: int = 10) -> dict[str, Any]:
         if self.coach is None:
             raise ToolError("Game history isn't available here.")
@@ -342,32 +286,6 @@ def _obj(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
 
 TOOLS: list[dict[str, Any]] = [
     {
-        "name": "tier_list",
-        "description": "The current comp tier list, best first, built from recent high-elo ranked games. "
-                       "Use for 'what's strong', 'what should I play this patch', 'best comps'.",
-        "input_schema": _obj({
-            "limit": {"type": "integer", "description": "How many comps to return (default 15)."},
-            "tier": {"type": "string", "enum": ["S", "A", "B", "C", "D"], "description": "Only this tier."},
-        }, []),
-    },
-    {
-        "name": "search_comps",
-        "description": "Find comps by trait, champion or item. An emblem item (e.g. 'Rebel Emblem') returns "
-                       "comps playing that trait plus which board units could hold the emblem. A normal "
-                       "item returns comps whose carries or tanks use it.",
-        "input_schema": _obj({
-            "trait": {"type": "string"}, "champion": {"type": "string"}, "item": {"type": "string"},
-            "max_results": {"type": "integer"},
-        }, []),
-    },
-    {
-        "name": "get_comp",
-        "description": "Full guide for one comp: carries and item holders with best items and builds, core "
-                       "and flex units, final board, traits, final level, leveling plan, common augments. "
-                       "Accepts a comp id from tier_list/search_comps or part of its name.",
-        "input_schema": _obj({"comp": {"type": "string"}}, ["comp"]),
-    },
-    {
         "name": "lookup",
         "description": "Look up a champion, trait, item or augment in the current set: what it does, cost, "
                        "traits, recipe, what a component builds into, which comps use it.",
@@ -389,13 +307,6 @@ TOOLS: list[dict[str, Any]] = [
         }, ["champion"]),
     },
     {
-        "name": "my_comps",
-        "description": "The user's own saved comps from the comp editor (their custom boards, items, "
-                       "carries, leveling style and notes). Without 'comp' lists them all; with it, returns "
-                       "the best match by name. Use when they say 'my comp', 'my board' or name one.",
-        "input_schema": _obj({"comp": {"type": "string", "description": "Name or id of one saved comp."}}, []),
-    },
-    {
         "name": "my_games",
         "description": "The player's own recent games (downloaded from Riot): placement, comp, carry, level, "
                        "number of issues found, plus trends (average placement, top 4 rate, comps played and how "
@@ -412,6 +323,21 @@ TOOLS: list[dict[str, Any]] = [
         "input_schema": _obj({"match_id": {"type": "string"}}, []),
     },
     {
+        "name": "stats",
+        "description": "Stats explorer from recent high-rank games (like tactics.tools): avg placement, top 4 and "
+                       "win rate, play rate. kind=units|items|augments|traits. With 'name', one row in detail (a "
+                       "unit's best items and builds and star levels; an item's best holders; an augment's stats "
+                       "by pick stage and best lines). Without it, the top rows sorted by 'sort'. Augment stats "
+                       "aren't available while a game is running.",
+        "input_schema": _obj({
+            "kind": {"type": "string", "enum": ["units", "items", "augments", "traits"]},
+            "name": {"type": "string", "description": "A champion, item, augment or trait name."},
+            "sort": {"type": "string", "enum": ["avg_placement", "top4_rate", "win_rate", "games"],
+                     "description": "Default avg_placement (best first)."},
+            "limit": {"type": "integer", "description": "Rows to return (default 15)."},
+        }, ["kind"]),
+    },
+    {
         "name": "meta_info",
         "description": "What the data is based on: set, patch(es), number of games, ranks, how tiers are scored.",
         "input_schema": _obj({}, []),
@@ -422,13 +348,10 @@ for _tool in TOOLS:
     _tool["eager_input_streaming"] = True
 
 TOOL_LABELS = {
-    "tier_list": "Checking the tier list",
-    "search_comps": "Searching comps",
-    "get_comp": "Opening the comp guide",
+    "stats": "Checking the stats",
     "lookup": "Looking it up",
     "item_stats": "Crunching item stats",
     "meta_info": "Checking the data",
-    "my_comps": "Opening your comps",
     "my_games": "Looking at your games",
     "game_review": "Reviewing your game",
 }
@@ -463,8 +386,7 @@ def validate_input(name: str, args: Any) -> str | None:
 
 def run_tool(kb: Knowledge, name: str, args: dict[str, Any]) -> dict[str, Any]:
     handlers: dict[str, Callable[..., Any]] = {
-        "tier_list": kb.tier_list, "search_comps": kb.search_comps, "get_comp": kb.get_comp,
-        "lookup": kb.lookup, "item_stats": kb.item_stats, "meta_info": kb.meta_info,
-        "my_comps": kb.my_comps, "my_games": kb.my_games, "game_review": kb.game_review,
+        "stats": kb.stats, "lookup": kb.lookup, "item_stats": kb.item_stats, "meta_info": kb.meta_info,
+        "my_games": kb.my_games, "game_review": kb.game_review,
     }
     return handlers[name](**args)

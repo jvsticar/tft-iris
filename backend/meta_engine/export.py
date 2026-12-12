@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .analysis.comps import build_comps
+from .analysis.explorer import build_explorer
 from .analysis.items import unit_item_tables
 from .config import Settings
 from .storage import Store
@@ -61,6 +62,7 @@ def build_meta(store: Store, static: dict[str, Any], settings: Settings, patch: 
         },
         "comps": comps,
         "unit_items": unit_item_tables(boards, static, settings.prior_weight),
+        "explorer": build_explorer(boards, static, comps, settings.prior_weight),
     }
 
 

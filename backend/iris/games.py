@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS recordings (
     match_id TEXT,
     snapshots TEXT
 );
+CREATE TABLE IF NOT EXISTS writeups (
+    match_id TEXT PRIMARY KEY,
+    created_at REAL,
+    text TEXT
+);
 """
 
 
@@ -98,6 +103,16 @@ class GameHistory:
         with self._lock:
             row = self.db.execute("SELECT raw, puuid FROM games WHERE match_id=?", (match_id,)).fetchone()
         return (json.loads(row[0]), row[1]) if row else None
+
+    def save_writeup(self, match_id: str, text: str) -> None:
+        with self._lock:
+            self.db.execute("INSERT OR REPLACE INTO writeups VALUES (?, ?, ?)", (match_id, time.time(), text))
+            self.db.commit()
+
+    def writeup(self, match_id: str) -> str | None:
+        with self._lock:
+            row = self.db.execute("SELECT text FROM writeups WHERE match_id=?", (match_id,)).fetchone()
+        return row[0] if row else None
 
     def latest_id(self, puuid: str | None = None) -> str | None:
         games = self.list(puuid, limit=1)

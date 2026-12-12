@@ -24,6 +24,9 @@ class Coach:
         self._cache: dict[tuple, dict[str, Any]] = {}
         self.new_review: str | None = None   # match id of a freshly fetched game, for the UI banner
         self.waiting_for_game = False
+        # Writes a review as prose (set by the app to IRIS's Claude call); None turns write-ups off.
+        self.writer: Callable[[dict[str, Any]], str] | None = None
+        self._writing: dict[str, str | None] = {}   # match id -> None while writing, or the error
         kb.coach = self
 
     # ----------------------------------------------------------- reviews
@@ -47,6 +50,47 @@ class Coach:
             self._cache[key] = review_game(match, owner, self.kb.static, self.kb._meta.get(),
                                            self.history.recording_for(match), self.kb.in_game)
         return self._cache[key]
+
+    # ----------------------------------------------------------- write-ups
+
+    def writeup(self, match_id: str) -> dict[str, Any]:
+        if match_id in self._writing and self._writing[match_id] is None:
+            return {"status": "writing"}
+        text = self.history.writeup(match_id)
+        if text:
+            return {"status": "done", "text": text}
+        if self._writing.get(match_id):
+            return {"status": "error", "error": self._writing[match_id]}
+        return {"status": "none" if self.writer else "off"}
+
+    def write_now(self, match_id: str) -> dict[str, Any]:
+        """Write (or rewrite) a game's review in the background."""
+        if not self.writer:
+            raise ToolError("Add your Claude API key in Settings for written reviews.")
+        if match_id in self._writing and self._writing[match_id] is None:
+            return {"status": "writing"}
+        review = self.review(match_id)
+        self._writing[match_id] = None
+
+        def work() -> None:
+            try:
+                text = self.writer(review)
+                if not text:
+                    raise ToolError("Claude returned an empty review.")
+                self.history.save_writeup(match_id, text)
+                self._writing.pop(match_id, None)
+            except Exception as e:  # noqa: BLE001 - shown in the UI
+                self._writing[match_id] = str(e)
+
+        threading.Thread(target=work, daemon=True).start()
+        return {"status": "writing"}
+
+    def _auto_write(self, match_id: str) -> None:
+        if self.writer and not self.history.writeup(match_id):
+            try:
+                self.write_now(match_id)
+            except (ToolError, ValueError, KeyError):
+                pass
 
     def games(self, limit: int = 30) -> dict[str, Any]:
         puuid = self.sync.known_puuid()
@@ -99,6 +143,7 @@ class Coach:
                 new = [m for m in ids() if m not in before]
                 if new:
                     self.new_review = new[0]
+                    self._auto_write(new[0])
                     return
                 if self.sync.status.get("error"):
                     return

@@ -35,30 +35,22 @@ def kb(tmp_path):
 
 # ----------------------------------------------------------------- tools
 
-def test_tier_list_and_comp_guide(kb):
-    tl = kb.tier_list(limit=2)
-    assert len(tl["comps"]) == 2 and tl["comps"][0]["name"] == "Rebel Jinx"
-    guide = kb.get_comp("jinx")
-    assert guide["final_board"][0] in {"Vi", "Jinx", "Garen", "Caitlyn"}
-    assert "augment_stats" in guide and guide["common_augments"][0].endswith("Augment")
-
-
-def test_in_game_hides_augment_stats(kb):
+def test_stats_tool(kb):
+    units = kb.stats("units")
+    assert units["rows"] and units["rows"][0]["avg_placement"] <= units["rows"][-1]["avg_placement"]
+    jinx = kb.stats("units", name="jinx")["rows"][0]
+    assert jinx["name"] == "Jinx" and "best_items" in jinx and "stars" in jinx
+    aug = kb.stats("augments", name="Good Augment")["rows"][0]
+    assert set(aug["stages"]) <= {"2-1", "3-2", "4-2"} and "best_lines" in aug
+    assert kb.stats("items", sort="games")["sorted_by"] == "games"
     kb.in_game = True
-    guide = kb.get_comp("Rebel Jinx")
-    assert "augment_stats" not in guide and "augments_out_of_game_only" not in guide
+    with pytest.raises(ToolError, match="Riot"):
+        kb.stats("augments")
     aug = kb.lookup("Good Augment", "augment")
-    assert "stats_by_comp" not in aug and aug["common_in_comps"]
+    assert "stats_by_comp" not in aug
     kb.in_game = False
-    assert kb.lookup("Good Augment", "augment")["stats_by_comp"]
-
-
-def test_emblem_search(kb):
-    res = kb.search_comps(item="rebel emblem")
-    assert res["emblem"]["trait"] == "Rebel"
-    jinx = next(c for c in res["comps"] if c["name"] == "Rebel Jinx")
-    # Rebels already in the comp can't usefully hold it
-    assert "Jinx" not in jinx["emblem_holder_options"] and "Garen" in jinx["emblem_holder_options"]
+    with pytest.raises(ToolError):
+        kb.stats("units", name="nobody at all")
 
 
 def test_lookup_and_item_stats(kb):
@@ -73,10 +65,10 @@ def test_lookup_and_item_stats(kb):
 
 
 def test_validate_input():
-    assert validate_input("get_comp", {"comp": "x"}) is None
-    assert "Missing" in validate_input("get_comp", {})
-    assert validate_input("tier_list", {"limit": "5"})
-    assert validate_input("tier_list", {"tier": "Z"})
+    assert validate_input("stats", {"kind": "units"}) is None
+    assert "Missing" in validate_input("stats", {})
+    assert validate_input("stats", {"kind": "units", "limit": "5"})
+    assert validate_input("stats", {"kind": "comps"})
     assert validate_input("item_stats", {"champion": "a", "held_items": [1]})
     assert validate_input("nope", {})
 
@@ -88,7 +80,7 @@ def test_clean_text():
 def test_missing_meta_is_a_tool_error(tmp_path):
     s = Settings(api_key="x"); s.data_dir = tmp_path
     with pytest.raises(ToolError, match="update"):
-        Knowledge(s).tier_list()
+        Knowledge(s).stats("units")
 
 
 # ------------------------------------------------------- conversation loop
@@ -140,7 +132,7 @@ class FakeClient:
 
 def test_chat_runs_tools_and_streams(kb):
     client = FakeClient([
-        ([text_block("Let me check. "), tool_block("t1", "tier_list", {"limit": 3})], "tool_use"),
+        ([text_block("Let me check. "), tool_block("t1", "stats", {"kind": "units", "name": "jinx"})], "tool_use"),
         ([text_block("Rebel Jinx is the top comp.")], "end_turn"),
     ])
     iris = Iris(kb, client)
@@ -149,7 +141,7 @@ def test_chat_runs_tools_and_streams(kb):
     # Tool result went back to the model, and the request had the expected settings
     second = client.requests[1]
     result = second["messages"][-1]["content"][0]
-    assert result["tool_use_id"] == "t1" and "Rebel Jinx" in result["content"]
+    assert result["tool_use_id"] == "t1" and "Jinx" in result["content"]
     assert second["model"] == "claude-opus-5-5" and second["fallbacks"] == "default"
     assert all(t["eager_input_streaming"] for t in second["tools"])
     assert "thinking" not in second  # Opus 5.5: adaptive by default
@@ -157,7 +149,7 @@ def test_chat_runs_tools_and_streams(kb):
 
 def test_invalid_tool_input_returns_error_result(kb):
     client = FakeClient([
-        ([tool_block("t1", "get_comp", {"wrong": 1})], "tool_use"),
+        ([tool_block("t1", "stats", {"wrong": 1})], "tool_use"),
         ([text_block("ok")], "end_turn"),
     ])
     list(Iris(kb, client).chat("hi"))
@@ -229,3 +221,20 @@ def test_server_streams_chat(kb):
         assert e.value.code == 403
     finally:
         server.shutdown()
+
+
+def test_write_review_sends_facts(kb):
+    sent = {}
+
+    def create(**kw):
+        sent.update(kw)
+        return NS(content=[NS(type="text", text="### Augments\n+ ok")])
+
+    client = NS(messages=NS(create=create))
+    review = {"placement": 3, "board": [{"star": 2, "name": "Jinx", "item_names": ["Infinity Edge"]}],
+              "lobby": [{"placement": 1, "you": False, "comp": "X", "level": 9, "units": ["a"]}],
+              "sections": [{"key": "augments", "points": []}]}
+    assert Iris(kb, client).write_review(review) == "### Augments\n+ ok"
+    body = json.loads(sent["messages"][0]["content"])
+    assert body["board"] == ["2* Jinx (Infinity Edge)"] and "units" not in body["lobby"][0]
+    assert "### Economy" in sent["system"] and sent["model"] == "claude-opus-5-5"

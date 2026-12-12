@@ -15,9 +15,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .appconfig import ConfigStore
 from .assistant import Iris
-from .custom_comps import CompError
 from .knowledge import ToolError, clean_text
-from .library import CompLibrary
+from .gamedata import GameData
 from .persona import EXPANSION, NAME
 from .updater import Updater
 from .version import __version__
@@ -26,15 +25,15 @@ WEB_DIR = Path(__file__).parent / "web"
 MAX_MESSAGE_CHARS = 4000
 # The only files the UI may load. Anything else is a 404.
 PAGES = {"/": "index.html", "/index.html": "index.html", "/overlay": "overlay.html"}
-WEB_FILES = {"logo.svg": "image/svg+xml", "comps.css": "text/css; charset=utf-8",
-             "comps.js": "text/javascript; charset=utf-8", "games.js": "text/javascript; charset=utf-8",
-             "voice.js": "text/javascript; charset=utf-8"}
+WEB_FILES = {"logo.svg": "image/svg+xml", "app.css": "text/css; charset=utf-8",
+             "ui.js": "text/javascript; charset=utf-8", "stats.js": "text/javascript; charset=utf-8",
+             "games.js": "text/javascript; charset=utf-8", "voice.js": "text/javascript; charset=utf-8"}
 
 
 def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater | None = None,
-                 library: CompLibrary | None = None, coach: Any = None, watcher: Any = None,
+                 library: GameData | None = None, coach: Any = None, watcher: Any = None,
                  overlay: Any = None, app_updater: Any = None, quit_app: Callable[[], None] | None = None):
-    library = library or CompLibrary(iris.kb)
+    library = library or GameData(iris.kb)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "IRIS"
@@ -75,8 +74,6 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
             """Run an API function and map its errors to HTTP statuses."""
             try:
                 self._json(fn())
-            except CompError as e:
-                self._json({"error": str(e)}, 400)
             except ToolError as e:
                 self._json({"error": str(e)}, 404)
             except (ValueError, RuntimeError, OSError) as e:
@@ -96,9 +93,8 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
             return out
 
         def _augments(self, q: str) -> dict[str, Any]:
-            """Augment text and which comps take it. Never outcome stats: the overlay is used in-game."""
+            """Augment text. Never outcome stats: the overlay is used in-game."""
             st = iris.kb.static
-            meta = iris.kb._meta.get() or {}
             ql = q.strip().lower()
             if len(ql) < 2:
                 return {"augments": []}
@@ -106,9 +102,7 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                           key=lambda x: (not x[0].lower().startswith(ql), x[0]))[:12]
             out = []
             for name, api, a in hits:
-                used = [c["name"] for c in meta.get("comps", []) if api in c.get("common_augments", [])][:5]
-                out.append({"id": api, "name": name, "icon": a.get("icon"), "desc": clean_text(a.get("desc")),
-                            "common_in": used})
+                out.append({"id": api, "name": name, "icon": a.get("icon"), "desc": clean_text(a.get("desc"))})
             return {"augments": out}
 
         # ------------------------------------------------------------- routes
@@ -129,22 +123,20 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 self._json(updater.status())
             elif path == "/api/gamedata":
                 self._call(library.game_data)
-            elif path == "/api/comps":
-                self._call(library.list)
-            elif path.startswith("/api/comps/"):
-                comp_id = unquote(path[len("/api/comps/"):])
-                self._call(lambda: library.detail(comp_id))
-            elif path == "/api/pinned":
-                pinned = config.config.pinned_comp if config else ""
-                self._call(lambda: {"pinned": library.detail(pinned) if pinned else None,
-                                    "opacity": config.config.overlay_opacity if config else 0.92})
+            elif path == "/api/stats":
+                self._call(library.stats)
+            elif path == "/api/overlay-settings":
+                self._json({"opacity": config.config.overlay_opacity if config else 0.92})
             elif path == "/api/augments":
                 self._call(lambda: self._augments((query.get("q") or [""])[0]))
             elif path == "/api/games" and coach:
                 self._call(lambda: {**coach.games(), "riot_id": config.config.riot_id if config else None})
+            elif path.startswith("/api/games/") and path.endswith("/writeup") and coach:
+                match_id = unquote(path[len("/api/games/"):-len("/writeup")])
+                self._call(lambda: coach.writeup(match_id))
             elif path.startswith("/api/games/") and coach:
                 match_id = unquote(path[len("/api/games/"):])
-                self._call(lambda: coach.review(match_id))
+                self._call(lambda: {**coach.review(match_id), "writeup": coach.writeup(match_id)})
             elif path == "/api/sets":
                 sets_path = iris.kb.settings.sets_path
                 sets = json.loads(sets_path.read_text(encoding="utf-8")) if sets_path.exists() else []
@@ -196,17 +188,13 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                     iris.kb.settings.game_set = config.config.game_set or None
                     updater.start(static_only=True)  # re-download champions/items for that set
                 self._json({**config.public(), "changed": changed})
-            elif path == "/api/plan":
-                self._call(lambda: library.plan(data))
-            elif path == "/api/comps/save":
-                self._call(lambda: library.save(data))
-            elif path == "/api/comps/delete":
-                self._call(lambda: {"deleted": library.delete(str(data.get("id", "")))})
             elif path == "/api/update" and updater:
                 started = updater.start(static_only=bool(data.get("static_only")))
                 self._json({"started": started, **updater.status()})
             elif path == "/api/games/sync" and coach:
                 self._json({"started": coach.sync_in_background(), **coach.sync.status})
+            elif path == "/api/games/writeup" and coach:
+                self._call(lambda: coach.write_now(str(data.get("match_id") or "")))
             elif path == "/api/games/seen" and coach:
                 coach.new_review = None
                 self._json({"ok": True})
@@ -225,7 +213,7 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
 
 
 def serve(iris: Iris, port: int = 8765, open_browser: bool = True, config: ConfigStore | None = None,
-          updater: Updater | None = None, library: CompLibrary | None = None, **services: Any) -> ThreadingHTTPServer:
+          updater: Updater | None = None, library: GameData | None = None, **services: Any) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(iris, config, updater, library, **services))
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"{NAME} is running at {url}  (Ctrl+C to stop)")

@@ -24,6 +24,15 @@ MAX_JSON_RETRIES = 2
 IN_GAME_NOTE = ("A game is now in progress. In-game rules apply until told otherwise: act as a reference "
                 "guide, no live commands about the player's game, no augment win rates or placements.")
 OUT_OF_GAME_NOTE = "The game has ended. In-game limits no longer apply."
+WRITEUP_PROMPT = """You are IRIS, a TFT coach for Master+ players. Write a post-game review from the JSON facts \
+(final board, augments in pick order with stats, the line played, economy points; computed from high-rank games).
+
+Use exactly three sections with these markdown headings: "### Augments", "### Line", "### Economy". Under each,
+2-4 short bullets, each starting with "+" (done well) or "-" (cost you) and grounded in the numbers given.
+Judge augments on their stage and fit with the line; the line on strength, contest and fit with the augments;
+economy on levels, gold spent and the timeline if present. Skip fundamentals; this player is high elo.
+Don't invent anything the facts don't support (e.g. which augments were offered, roll timings without a timeline).
+End with one line: "**Next game:** " and the single most useful change. Under 220 words."""
 NO_KEY_MESSAGE = "Add your Claude API key in Settings (the gear icon) so I can answer."
 
 
@@ -68,6 +77,28 @@ class Iris:
     def chat(self, text: str) -> Iterator[dict[str, Any]]:
         with self._lock:
             yield from self._chat(text)
+
+    def write_review(self, review: dict[str, Any]) -> str:
+        """A short written review of one game from the review's facts (one request, no tools)."""
+        if self.client is None:
+            raise ToolError(NO_KEY_MESSAGE)
+        facts = {k: review.get(k) for k in ("placement", "queue", "level", "eliminated_at", "gold_left", "carry",
+                                             "traits", "comp", "augments", "sections", "data_note")}
+        facts["board"] = [f"{u['star']}* {u['name']}" + (f" ({', '.join(u['item_names'])})" if u["item_names"] else "")
+                          for u in review.get("board", [])]
+        facts["lobby"] = [{k: p.get(k) for k in ("placement", "you", "comp", "level")} for p in review.get("lobby", [])]
+        try:
+            msg = self.client.messages.create(
+                model=MODEL, max_tokens=4000, system=WRITEUP_PROMPT,
+                output_config={"effort": "low"},
+                messages=[{"role": "user", "content": json.dumps(facts, ensure_ascii=False)}])
+        except anthropic.APIStatusError as e:
+            if "credit balance" in str(e.message).lower():
+                raise ToolError("Your Anthropic account is out of API credits.") from None
+            raise ToolError(f"Claude API error ({e.status_code}).") from None
+        except anthropic.APIError as e:
+            raise ToolError(f"Couldn't reach Claude: {e}") from None
+        return "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
 
     def _request(self) -> dict[str, Any]:
         return dict(
