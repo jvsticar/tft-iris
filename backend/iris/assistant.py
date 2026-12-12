@@ -136,6 +136,11 @@ class Iris:
                 return
             except anthropic.APIStatusError as e:
                 rollback()
+                if "credit balance" in str(e.message).lower():
+                    yield {"type": "error", "message": "Your Anthropic account is out of API credits. Add credits at "
+                           "console.anthropic.com → Settings → Billing, then try again. (Comps, the overlay and game "
+                           "reviews keep working without them.)"}
+                    return
                 yield {"type": "error", "message": f"Claude API error ({e.status_code}): {e.message}"}
                 return
 
