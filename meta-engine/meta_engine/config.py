@@ -1,0 +1,63 @@
+"""Settings for the meta engine, read from environment variables with sane defaults."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# Riot routes TFT league/summoner calls to a *platform* host (na1, euw1, ...)
+# and match calls to a *regional* host (americas, europe, asia, sea).
+PLATFORM_TO_REGION = {
+    "na1": "americas", "br1": "americas", "la1": "americas", "la2": "americas",
+    "euw1": "europe", "eun1": "europe", "tr1": "europe", "ru": "europe", "me1": "europe",
+    "kr": "asia", "jp1": "asia",
+    "oc1": "sea", "ph2": "sea", "sg2": "sea", "th2": "sea", "tw2": "sea", "vn2": "sea",
+}
+
+RANKED_TFT_QUEUE_ID = 1100
+APEX_TIERS = ("challenger", "grandmaster", "master")
+
+
+@dataclass
+class Settings:
+    api_key: str | None = field(default_factory=lambda: os.environ.get("RIOT_API_KEY"))
+    platform: str = field(default_factory=lambda: os.environ.get("TFT_PLATFORM", "na1").lower())
+    data_dir: Path = field(default_factory=lambda: Path(os.environ.get("TFT_DATA_DIR", "data")))
+    cdragon_channel: str = "latest"
+
+    # Crawl scope
+    tiers: tuple[str, ...] = APEX_TIERS
+    matches_per_player: int = 20
+    lookback_days: int = 7
+    max_players: int | None = None
+    # Re-check a player's match list at most this often.
+    player_refresh_hours: float = 6.0
+
+    # Riot development/personal key limits: 20 requests / 1 s and 100 / 2 min, per routing host.
+    rate_limits: tuple[tuple[int, float], ...] = ((20, 1.0), (100, 120.0))
+
+    # Analysis
+    min_comp_games: int = 30
+    prior_weight: float = 30.0  # games of "average" (4.5) placement mixed into every estimate
+
+    @property
+    def region(self) -> str:
+        try:
+            return PLATFORM_TO_REGION[self.platform]
+        except KeyError:
+            raise ValueError(
+                f"Unknown platform '{self.platform}'. Use one of: {', '.join(PLATFORM_TO_REGION)}"
+            ) from None
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "matches.sqlite"
+
+    @property
+    def static_path(self) -> Path:
+        return self.data_dir / "static.json"
+
+    @property
+    def meta_path(self) -> Path:
+        return self.data_dir / "meta.json"

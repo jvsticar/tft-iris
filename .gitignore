@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# crawled data and generated output
+meta-engine/data/
+.env
