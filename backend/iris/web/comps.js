@@ -284,7 +284,7 @@ function renderPicker() {
   const el = $("picker");
   const u = draft.units[selHex];
   const items = pickerMode === "items" && u;
-  el.innerHTML = `<div class="seg"><button data-m="champs" class="${!items ? "on" : ""}">Champions</button><button data-m="items" class="${items ? "on" : ""}"${u ? "" : " disabled"}>Items${u ? " for " + esc(CH[u.unit].name) : ""}</button></div>
+  el.innerHTML = `<div class="seg"><button data-m="champs" class="${!items ? "on" : ""}">Champions</button><button data-m="items" class="${items ? "on" : ""}"${u ? "" : " disabled"}>Items${u ? " · " + esc(CH[u.unit].name) : ""}</button></div>
     <input type="search" id="pickQ" placeholder="${items ? "Search items…" : "Search champions or traits…"}" value="${attr(pickerQuery)}">
     ${items ? `<select id="pickKind">${[["completed", "Completed"], ["emblem", "Emblems"], ["artifact", "Artifacts"], ["radiant", "Radiant"]].map(([k, v]) => `<option value="${k}"${pickerKind === k ? " selected" : ""}>${v}</option>`).join("")}</select>` : ""}
     <div class="picker-grid" id="pickGrid"></div>`;

@@ -166,3 +166,10 @@ table.stats.lobby { max-width: none; } table.stats tr.you td { background: rgba(
 .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4ade80; margin-right: 5px; box-shadow: 0 0 6px #4ade80; }
 .speak { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 12px; padding: 2px 4px; margin-top: 4px; }
 .speak:hover { color: var(--accent-2); }
+
+/* picker: only the grid scrolls; the toggle and search keep their size */
+.picker > * { flex: none; }
+.picker > .picker-grid { flex: 1 1 auto; min-height: 0; }
+.picker > .seg { display: flex; width: 100%; }
+.picker > .seg button { flex: 1; min-width: 0; padding: 6px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker > .seg button:disabled { opacity: .45; cursor: default; }
