@@ -198,6 +198,82 @@ const emptyDetail = () => `<div class="empty-note" style="padding-top:80px">Pick
 
 // ----------------------------------------------------------------- editor
 
+// ------------------------------------------------------------ paste import
+
+const norm = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
+function finder(entries) {
+  const byNorm = new Map(entries.map(([id, name]) => [norm(name), id]));
+  return (text) => {
+    const n = norm(text); if (n.length < 2) return null;
+    if (byNorm.has(n)) return byNorm.get(n);
+    const pre = [...byNorm.keys()].filter(k => k.startsWith(n));
+    if (pre.length === 1) return byNorm.get(pre[0]);
+    const inside = [...byNorm.keys()].filter(k => n.length >= 4 && k.includes(n));
+    return inside.length === 1 ? byNorm.get(inside[0]) : null;
+  };
+}
+// Champions separated by commas or lines; items in (), [] or after ":"/" - "; "3*" or "3 star" for stars;
+// a line that's only an item goes to the champion before it; "carry" marks a carry.
+const ITEM_ALIASES = { ie: "Infinity Edge", jg: "Jeweled Gauntlet", bt: "Bloodthirster", gs: "Giant Slayer", lw: "Last Whisper",
+  hoj: "Hand of Justice", ga: "Guardian Angel", qss: "Quicksilver", rfc: "Red Buff", dcap: "Rabadon's Deathcap", rab: "Rabadon's Deathcap",
+  shojin: "Spear of Shojin", nashors: "Nashor's Tooth", gargoyle: "Gargoyle Stoneplate", warmogs: "Warmog's Armor", dclaw: "Dragon's Claw",
+  bramble: "Bramble Vest", sunfire: "Sunfire Cape", morello: "Morellonomicon", archangels: "Archangel's Staff", rageblade: "Guinsoo's Rageblade",
+  guinsoo: "Guinsoo's Rageblade", ionic: "Ionic Spark", titans: "Titan's Resolve", steraks: "Sterak's Gage", ec: "Evenshroud", thiefs: "Thief's Gloves", tg: "Thief's Gloves" };
+function parseComp(text, champs, items) {
+  const findC = finder(champs), findName = finder(items);
+  const byName = new Map(items.map(([id, n]) => [norm(n), id]));
+  const findI = (t) => byName.get(norm(ITEM_ALIASES[norm(t)])) || findName(t);
+  const units = [], unknown = []; let name = null;
+  const parts = []; let depth = 0, cur = "";
+  for (const ch of text) {
+    if ("([{".includes(ch)) depth++;
+    if (")]}".includes(ch)) depth = Math.max(0, depth - 1);
+    if (depth === 0 && (ch === "\n" || ch === "," || ch === ";" || ch === "|")) { parts.push(cur); cur = ""; } else cur += ch;
+  }
+  parts.push(cur);
+  for (let raw of parts) {
+    raw = raw.replace(/^\s*(\d+[.)]|[-*•])\s+/, "").trim(); if (!raw) continue;
+    let star = null, carry = false, itemText = [];
+    raw = raw.replace(/[([{]([^)\]}]*)[)\]}]/g, (_, x) => { itemText.push(...x.split(/[,/+;]/)); return " "; });
+    raw = raw.replace(/(\d)\s*(\*|★|-?\s*stars?)/i, (_, n) => { star = Number(n); return " "; }).replace(/★{2,4}/, (m) => { star = m.length; return " "; });
+    if (/\bcarry\b/i.test(raw)) { carry = true; raw = raw.replace(/\bcarry\b/ig, " "); }
+    const split = raw.split(/\s*(?::|\s-\s|\s–\s)\s*/);
+    raw = split[0].trim(); if (split.length > 1) itemText.push(...split.slice(1).join(",").split(/[,/+]/));
+    const cid = findC(raw);
+    if (cid) {
+      units.push({ unit: cid, items: itemText.map(findI).filter(Boolean).slice(0, 3), star: star || 2, pos: null, carry });
+      itemText.map(t => t.trim()).filter(t => t && !findI(t)).forEach(t => unknown.push(t));
+    } else if (findI(raw) && units.length) {
+      const u = units[units.length - 1]; if (u.items.length < 3) u.items.push(findI(raw));
+    } else if (!units.length && !name && raw.length <= 60) name = raw;
+    else unknown.push(raw);
+  }
+  if (units.length && !units.some(u => u.carry)) {
+    const most = Math.max(...units.map(u => u.items.length));
+    if (most > 0) units.forEach(u => { if (u.items.length === most) u.carry = true; });
+  }
+  return { name, units: units.slice(0, 14), unknown };
+}
+window.irisParseComp = parseComp;
+
+function openImport() {
+  const el = $("edImport");
+  el.innerHTML = `<div class="unit-panel"><b>Paste a comp</b>
+    <small class="note">Champion names separated by commas or lines. Items in brackets, stars like 3*. A first line that isn't a champion becomes the name. e.g.<br><code>Ahri (Blue Buff, Jeweled Gauntlet, Spear of Shojin) 2*, Sett, Jinx 3* carry, ...</code></small>
+    <textarea id="impText" rows="5" placeholder="Paste here"></textarea>
+    <div class="ed-bar"><span class="err-text" id="impErr"></span><button class="btn secondary" id="impCancel">Close</button><button class="btn" id="impGo">Fill the board</button></div></div>`;
+  $("impText").focus();
+  $("impCancel").onclick = () => el.innerHTML = "";
+  $("impGo").onclick = () => {
+    const r = parseComp($("impText").value, GD.champions.map(c => [c.id, c.name]), GD.items.map(i => [i.id, i.name]));
+    if (!r.units.length) { $("impErr").textContent = "No champions recognised."; return; }
+    draft.units = autoPlace(r.units);
+    if (r.name && (!draft.name || draft.name === "New comp")) { draft.name = r.name; $("edName").value = r.name; }
+    el.innerHTML = r.unknown.length ? `<div class="note">Added ${r.units.length} champions. Didn't recognise: ${esc(r.unknown.join(", "))}</div>` : "";
+    selHex = null; renderBoardEd(); renderPicker(); refreshPlan();
+  };
+}
+
 function startEdit(d) {
   draft = { ...d, units: d.units.map(u => ({ unit: u.unit, items: [...(u.items || [])], star: u.star || 2, pos: u.pos ? [...u.pos] : null, carry: !!u.carry })) };
   autoPlace(draft.units);
@@ -211,6 +287,8 @@ function renderEditor() {
   <div class="editor" style="margin-top:16px"><div class="ed-main">
     <div class="ed-fields"><label class="ed-field">Name<input id="edName" maxlength="60" value="${attr(draft.name)}"></label>
       <label class="ed-field">Leveling<select id="edStyle">${Object.entries(STYLE_LABEL).map(([k, v]) => `<option value="${k}"${k === draft.style ? " selected" : ""}>${v}</option>`).join("")}</select></label></div>
+    <div class="ed-bar"><button class="btn secondary" id="edImportBtn" type="button" style="padding:5px 10px">📋 Paste a comp</button></div>
+    <div id="edImport"></div>
     <div id="edBoardWrap"></div>
     <div id="edUnit"></div>
     <div id="edTraits"></div>
@@ -223,6 +301,7 @@ function renderEditor() {
   $("edStyle").onchange = (e) => { draft.style = e.target.value; refreshPlan(); };
   $("edCancel").onclick = () => { draft = null; detail ? renderDetail() : ($("compDetail").innerHTML = emptyDetail()); };
   $("edSave").onclick = saveDraft;
+  $("edImportBtn").onclick = openImport;
   renderBoardEd(); renderPicker();
 }
 
