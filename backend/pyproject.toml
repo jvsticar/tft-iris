@@ -18,7 +18,7 @@ iris-app = "iris.app:main"
 include = ["meta_engine*", "iris*"]
 
 [tool.setuptools.package-data]
-iris = ["web/*.html", "web/*.svg"]
+iris = ["web/*.html", "web/*.svg", "web/*.css", "web/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

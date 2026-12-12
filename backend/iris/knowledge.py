@@ -61,6 +61,7 @@ class Knowledge:
         self._static = _Cached(self.settings.static_path)
         self._meta = _Cached(self.settings.meta_path)
         self.in_game = False
+        self.library = None  # set by CompLibrary: the user's saved comps
 
     # ------------------------------------------------------------ data access
 
@@ -296,6 +297,11 @@ class Knowledge:
                     for c in used_in for s in c["augments_out_of_game_only"] if s["augment"] == api][:6]
         return out
 
+    def my_comps(self, comp: str | None = None) -> dict[str, Any]:
+        if self.library is None:
+            raise ToolError("Saved comps aren't available here.")
+        return self.library.my_comps(comp)
+
     def item_stats(self, champion: str, held_items: list[str] | None = None) -> dict[str, Any]:
         api = self._champion(champion)
         held = [self._item(h) for h in (held_items or [])]
@@ -370,6 +376,13 @@ TOOLS: list[dict[str, Any]] = [
         }, ["champion"]),
     },
     {
+        "name": "my_comps",
+        "description": "The user's own saved comps from the comp editor (their custom boards, items, "
+                       "carries, leveling style and notes). Without 'comp' lists them all; with it, returns "
+                       "the best match by name. Use when they say 'my comp', 'my board' or name one.",
+        "input_schema": _obj({"comp": {"type": "string", "description": "Name or id of one saved comp."}}, []),
+    },
+    {
         "name": "meta_info",
         "description": "What the data is based on: set, patch(es), number of games, ranks, how tiers are scored.",
         "input_schema": _obj({}, []),
@@ -386,6 +399,7 @@ TOOL_LABELS = {
     "lookup": "Looking it up",
     "item_stats": "Crunching item stats",
     "meta_info": "Checking the data",
+    "my_comps": "Opening your comps",
 }
 
 _TYPES = {"string": str, "integer": int, "array": list, "object": dict}
@@ -420,5 +434,6 @@ def run_tool(kb: Knowledge, name: str, args: dict[str, Any]) -> dict[str, Any]:
     handlers: dict[str, Callable[..., Any]] = {
         "tier_list": kb.tier_list, "search_comps": kb.search_comps, "get_comp": kb.get_comp,
         "lookup": kb.lookup, "item_stats": kb.item_stats, "meta_info": kb.meta_info,
+        "my_comps": kb.my_comps,
     }
     return handlers[name](**args)

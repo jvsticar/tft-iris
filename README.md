@@ -7,7 +7,7 @@ a chat assistant backed by a meta engine built from Master+ ranked games.
 |---|---|
 | Meta engine: tier list, comp guides, item stats from Riot match data | built ([backend](backend/README.md)) |
 | IRIS chat assistant and Windows app (installer, settings, auto data updates) | built |
-| Comp browser and editor, team planner | planned |
+| Comp browser and editor, team planner (when to buy) | built |
 | In-game overlay (comp planner, augment info) | planned |
 | Game recorder and post-game coach | planned |
 

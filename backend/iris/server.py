@@ -13,15 +13,26 @@ from pathlib import Path
 from typing import Any
 
 from .appconfig import ConfigStore
+from urllib.parse import unquote
+
 from .assistant import Iris
+from .custom_comps import CompError
+from .knowledge import ToolError
+from .library import CompLibrary
 from .persona import EXPANSION, NAME
 from .updater import Updater
 
 WEB_DIR = Path(__file__).parent / "web"
 MAX_MESSAGE_CHARS = 4000
+# The only files the UI may load besides index.html.
+WEB_FILES = {"logo.svg": "image/svg+xml", "comps.css": "text/css; charset=utf-8",
+             "comps.js": "text/javascript; charset=utf-8"}
 
 
-def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater | None = None):
+def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater | None = None,
+                 library: CompLibrary | None = None):
+    library = library or CompLibrary(iris.kb)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "IRIS"
 
@@ -54,6 +65,14 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
             host = self.headers.get("Host", "")
             return origin is None or origin in (f"http://{host}",)
 
+        def _library(self, fn) -> None:
+            try:
+                self._json(fn())
+            except CompError as e:
+                self._json({"error": str(e)}, 400)
+            except ToolError as e:
+                self._json({"error": str(e)}, 404)
+
         # ------------------------------------------------------------- routes
 
         def do_GET(self):
@@ -64,12 +83,13 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-            elif self.path == "/logo.svg":
-                body = (WEB_DIR / "logo.svg").read_bytes()
+            elif self.path.lstrip("/") in WEB_FILES:
+                name = self.path.lstrip("/")
+                body = (WEB_DIR / name).read_bytes()
                 self.send_response(200)
-                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Content-Type", WEB_FILES[name])
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "max-age=86400")
+                self.send_header("Cache-Control", "no-cache")
                 self.end_headers()
                 self.wfile.write(body)
             elif self.path == "/api/status":
@@ -81,6 +101,13 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 self._json(config.public())
             elif self.path == "/api/update" and updater:
                 self._json(updater.status())
+            elif self.path == "/api/gamedata":
+                self._library(library.game_data)
+            elif self.path == "/api/comps":
+                self._library(library.list)
+            elif self.path.startswith("/api/comps/"):
+                comp_id = unquote(self.path[len("/api/comps/"):])
+                self._library(lambda: library.detail(comp_id))
             else:
                 self._json({"error": "not found"}, 404)
 
@@ -122,6 +149,12 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 if "anthropic_api_key" in changed:
                     iris.credentials_changed()
                 self._json({**config.public(), "changed": changed})
+            elif self.path == "/api/plan":
+                self._library(lambda: library.plan(data))
+            elif self.path == "/api/comps/save":
+                self._library(lambda: library.save(data))
+            elif self.path == "/api/comps/delete":
+                self._library(lambda: {"deleted": library.delete(str(data.get("id", "")))})
             elif self.path == "/api/update" and updater:
                 started = updater.start(static_only=bool(data.get("static_only")))
                 self._json({"started": started, **updater.status()})
@@ -132,8 +165,8 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
 
 
 def serve(iris: Iris, port: int = 8765, open_browser: bool = True, config: ConfigStore | None = None,
-          updater: Updater | None = None) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(iris, config, updater))
+          updater: Updater | None = None, library: CompLibrary | None = None) -> ThreadingHTTPServer:
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(iris, config, updater, library))
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"{NAME} is running at {url}  (Ctrl+C to stop)")
     if open_browser:
