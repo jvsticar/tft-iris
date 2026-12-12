@@ -4,7 +4,7 @@
 const UI = () => window.irisUI;
 const KINDS = { units: "Units", items: "Items", augments: "Augments", traits: "Traits" };
 const STAGES = ["2-1", "3-2", "4-2"];
-let data = null, loading = false;
+let data = null, loading = false, retryTimer = null;
 let state = { kind: "units", q: "", sort: "avg_placement", dir: 1, cost: 0, stage: "", minGames: null, open: null };
 
 const f2 = (x) => x == null ? "–" : x.toFixed(2);
@@ -20,7 +20,19 @@ async function open(force) {
   try { data = await UI().api("/api/stats"); }
   catch (e) {
     data = null; loading = false;
-    $("statsPage").innerHTML = `<div class="empty-note" style="padding-top:80px">${esc(e.message)}</div>`;
+    let msg = e.message;
+    try {
+      const u = await (await fetch("/api/update")).json();
+      if (u.running) {
+        const last = u.log.length ? u.log[u.log.length - 1] : "";
+        msg = "Building stats from ranked games. The first update can take several minutes; this page fills in "
+          + "when it's done." + (last ? `<br><span style="color:var(--muted);font-size:12px">${esc(last)}</span>` : "");
+        clearTimeout(retryTimer); retryTimer = setTimeout(() => open(true), 3000);
+        $("statsPage").innerHTML = `<div class="empty-note" style="padding-top:80px">${msg}</div>`;
+        return;
+      }
+    } catch {}
+    $("statsPage").innerHTML = `<div class="empty-note" style="padding-top:80px">${esc(msg)}</div>`;
     return;
   }
   loading = false;
@@ -140,5 +152,6 @@ function wire() {
   });
 }
 
-window.statsView = { open, modeChanged: () => { if (data) open(true); } };
+window.statsView = { open, modeChanged: () => { if (data) open(true); },
+  dataUpdated: () => { data = null; if ($("statsView").classList.contains("active")) open(true); } };
 })();

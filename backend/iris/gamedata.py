@@ -59,8 +59,11 @@ class GameData:
     def stats(self) -> dict[str, Any]:
         """The stats explorer tables. Augment outcome stats are withheld while a game is running."""
         meta = self.kb._meta.get()
-        if not meta or not meta.get("explorer"):
+        if not meta:
             raise ToolError("No stats yet. Add your Riot key in Settings and press Update now.")
+        if not meta.get("explorer"):
+            raise ToolError("Your data was built by an older version of IRIS. Press Update now in Settings "
+                            "to build the stats.")
         ex = meta["explorer"]
         out = {"set": meta["set"], "patches": meta["patches"], "sample": meta["sample"],
                "generated_at": meta["generated_at"], "units": list(ex["units"].values()),

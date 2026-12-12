@@ -373,6 +373,7 @@ $("updateBtn").addEventListener("click", async () => {
   await fetch("/api/update", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" });
   pollUpdate();
 });
+let wasUpdating = false;
 async function pollUpdate() {
   let u;
   try { const r = await fetch("/api/update"); if (!r.ok) return; u = await r.json(); } catch { return; }
@@ -382,8 +383,8 @@ async function pollUpdate() {
   $("updErr").textContent = u.error || "";
   $("updateBtn").disabled = u.running; $("updateBtn").textContent = u.running ? "Updating…" : "Update now";
   clearTimeout(pollTimer);
-  if (u.running) { pollTimer = setTimeout(pollUpdate, 1500); $("status").textContent = "updating data…"; }
-  else refreshStatus();
+  if (u.running) { pollTimer = setTimeout(pollUpdate, 1500); $("status").textContent = "updating data…"; wasUpdating = true; }
+  else { refreshStatus(); if (wasUpdating) { wasUpdating = false; window.statsView?.dataUpdated(); } }
 }
 
 function setLabel(m) { const n = /TFTSet(\d+)/.exec(m || ""); return n ? "Set " + n[1] : (m || ""); }
