@@ -32,6 +32,12 @@ jobs:
         continue-on-error: true
         run: python scripts/ocr_smoke.py
 
+      - name: Screen reader check on real TFT screenshots
+        continue-on-error: true
+        run: |
+          pip install pillow
+          python scripts/ocr_real_frames.py
+
       - name: Version
         id: version
         shell: bash
