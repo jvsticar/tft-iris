@@ -105,24 +105,23 @@ def inverted(raw: bytes) -> bytes:
 
 
 def diagnose(fs: "FrameScreen") -> str:
-    """What the OCR returns for the short regions under different preparations."""
-    f = frame("2-1", "34", None)
-    out, pics = [], []
-    for name in ("round", "gold_strip", "level"):
-        raw, w, h = vision.crop(f, W, H, *vision.REGIONS_1080[name])
-        if name == "gold_strip":
-            d = vision.gold_digits(raw, w, h)
-            if d:
+    """What the OCR returns for the short regions, with and without the helper word."""
+    out = []
+    for rnd, gold in (("2-1", "34"), ("4-5", "7"), ("3-2", "108")):
+        f = frame(rnd, gold, None)
+        for name, label in (("round", "Stage"), ("gold_strip", "Gold"), ("level", None)):
+            raw, w, h = vision.crop(f, W, H, *vision.REGIONS_1080[name])
+            if name == "gold_strip":
+                d = vision.gold_digits(raw, w, h)
+                if d is None:
+                    out.append(f"{gold}: coin not found")
+                    continue
                 raw, w, h = d
-        img, w2, h2 = vision.prepare(raw, w, h, 1)
-        pics.append(f"{name}={pack(img, w2, h2)}")
-        out.append(f"{name} opaque: {fs.ocr(opaque(raw), w, h)!r}")
-        inv = inverted(raw)
-        out.append(f"{name} inverted: {fs.ocr(inv, w, h)!r}")
-        out.append(f"{name} inverted pad: {fs.ocr(*vision.pad(inv, w, h, 30))!r}")
-        big = vision.pad(*vision.tile(inv, w, h, 3, h), 30)
-        out.append(f"{name} inverted tile3 pad: {fs.ocr(*big)!r}")
-    return " | ".join(out) + " || " + " ".join(pics)
+            for scale in (1, 2):
+                img = vision.prepare(raw, w, h, scale)
+                txt = fs.ocr_short(*img, label) if label else fs.ocr(*img)
+                out.append(f"{name}[{rnd}/{gold}] x{scale}: {txt!r}")
+    return " | ".join(out)
 
 
 def main() -> int:

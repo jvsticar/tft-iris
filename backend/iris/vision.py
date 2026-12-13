@@ -37,7 +37,8 @@ REGIONS_1080 = {
     "aug2": (1213, 526, 1517, 560),
 }
 AUG_SLOTS = ("aug0", "aug1", "aug2")
-UPSCALE = {"round": 3, "gold": 4, "gold_strip": 4, "level": 3, "aug0": 2, "aug1": 2, "aug2": 2}
+# Windows' text recognition reads game-sized text best; enlarging short texts makes it worse.
+UPSCALE = {"round": 1, "gold": 1, "gold_strip": 1, "level": 1, "aug0": 2, "aug1": 2, "aug2": 2}
 AUGMENT_MATCH = 0.82      # similarity needed to call OCR text an augment name
 MAX_SAMPLES = 4000         # ~1 hour at one a second
 
@@ -184,6 +185,35 @@ def tile(bgra: bytes, w: int, h: int, n: int, gap: int) -> tuple[bytes, int, int
     return b"".join(rows), W2, h
 
 
+def hstack(a: tuple[bytes, int, int], b: tuple[bytes, int, int], gap: int) -> tuple[bytes, int, int]:
+    """Two images side by side on white, centred vertically."""
+    (ia, wa, ha), (ib, wb, hb) = a, b
+    H = max(ha, hb)
+    W2 = wa + gap + wb
+    white = b"\xff" * 4
+
+    def row(img, w, h, y):
+        top = (H - h) // 2
+        return img[(y - top) * w * 4:(y - top + 1) * w * 4] if top <= y < top + h else white * w
+
+    return b"".join(row(ia, wa, ha, y) + white * gap + row(ib, wb, hb, y) for y in range(H)), W2, H
+
+
+def text_height(bgra: bytes, w: int, h: int) -> int:
+    """Rows that hold dark (text) pixels in a prepared image."""
+    rows = [y for y in range(h) if any(bgra[(y * w + x) * 4] < 128 for x in range(w))]
+    return rows[-1] - rows[0] + 1 if rows else 0
+
+
+def strip_label(text: str, label: str) -> str:
+    """Remove the helper word put in front of a short text (and anything OCR'd before it)."""
+    words = text.split()
+    for i, word in enumerate(words[:3]):
+        if difflib.SequenceMatcher(None, word.lower(), label.lower()).ratio() >= 0.6:
+            return " ".join(words[i + 1:])
+    return text
+
+
 def crop(bgra: bytes, w: int, h: int, x1: int, y1: int, x2: int, y2: int) -> tuple[bytes, int, int]:
     x1, y1, x2, y2 = max(0, x1), max(0, y1), min(w, x2), min(h, y2)
     if x2 <= x1 or y2 <= y1:
@@ -280,6 +310,7 @@ class WindowsScreen:
             raise RuntimeError("Windows text recognition isn't available (add an English language pack).")
         self.loop = asyncio.new_event_loop()
         self.lock = threading.Lock()
+        self._labels: dict[tuple[str, int], tuple[bytes, int, int]] = {}
 
     def _dpi_aware(self) -> None:
         """Physical pixels on scaled displays (125%, 150%...), for whichever thread is reading."""
@@ -337,6 +368,67 @@ class WindowsScreen:
         with self.lock:  # the reader thread and a test capture can share this engine
             result = self.loop.run_until_complete(run())
         return " ".join(line.text for line in result.lines)
+
+
+    def render_label(self, text: str, cap_height: int) -> tuple[bytes, int, int]:
+        """A word drawn with GDI as black on white, its capitals about cap_height tall."""
+        key = (text, cap_height)
+        if key in self._labels:
+            return self._labels[key]
+        ct, g = self.ctypes, self.gdi32
+        size = max(8, round(cap_height / 0.7))
+        w, h = size * len(text) + size, size * 2
+        dc = g.CreateCompatibleDC(None)
+        screen_dc = self.user32.GetDC(0)
+        bmp = g.CreateCompatibleBitmap(screen_dc, w, h)
+        old = g.SelectObject(dc, bmp)
+        font = g.CreateFontW(-size, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 4, 0, "Segoe UI")
+        old_font = g.SelectObject(dc, font)
+        try:
+            g.PatBlt(dc, 0, 0, w, h, 0x00FF0062)  # WHITENESS
+            g.SetBkMode(dc, 1)
+            g.SetTextColor(dc, 0)
+            g.TextOutW(dc, size // 4, size // 3, text, len(text))
+
+            class BITMAPINFOHEADER(ct.Structure):
+                _fields_ = [("biSize", ct.c_uint32), ("biWidth", ct.c_int32), ("biHeight", ct.c_int32),
+                            ("biPlanes", ct.c_uint16), ("biBitCount", ct.c_uint16), ("biCompression", ct.c_uint32),
+                            ("biSizeImage", ct.c_uint32), ("biXPelsPerMeter", ct.c_int32),
+                            ("biYPelsPerMeter", ct.c_int32), ("biClrUsed", ct.c_uint32), ("biClrImportant", ct.c_uint32)]
+
+            bih = BITMAPINFOHEADER(ct.sizeof(BITMAPINFOHEADER), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+            buf = ct.create_string_buffer(w * h * 4)
+            g.GetDIBits(dc, bmp, 0, h, buf, ct.byref(bih), 0)
+        finally:
+            g.SelectObject(dc, old_font)
+            g.DeleteObject(font)
+            g.SelectObject(dc, old)
+            g.DeleteObject(bmp)
+            g.DeleteDC(dc)
+            self.user32.ReleaseDC(0, screen_dc)
+        raw = bytearray(buf.raw)
+        for i in range(0, len(raw), 4):  # black text on white, opaque
+            v = 0 if min(raw[i], raw[i + 1], raw[i + 2]) < 128 else 255
+            raw[i:i + 4] = bytes((v, v, v, 255))
+        # trim to the text with a small margin
+        rows = [y for y in range(h) if any(raw[(y * w + x) * 4] == 0 for x in range(w))]
+        cols = [x for x in range(w) if any(raw[(y * w + x) * 4] == 0 for y in range(h))]
+        if rows and cols:
+            m = 2
+            out = crop(bytes(raw), w, h, cols[0] - m, rows[0] - m, cols[-1] + m + 1, rows[-1] + m + 1)
+        else:
+            out = (bytes(raw), w, h)
+        self._labels[key] = out
+        return out
+
+    def ocr_short(self, bgra: bytes, w: int, h: int, label: str) -> str:
+        """Windows' text recognition skips lines that are only a few digits ("34", "2-1"); a word
+        drawn in front ("Gold 34") makes it read them. The word is removed from the result."""
+        th = text_height(bgra, w, h)
+        if not th:
+            return ""
+        img = hstack(self.render_label(label, th), (bgra, w, h), max(6, th))
+        return strip_label(self.ocr(*img), label)
 
 
 def make_screen() -> Any:
@@ -427,15 +519,25 @@ class ScreenWatcher:
 
     # --- one read
 
-    def read(self, screen: Any, name: str, client: tuple[int, int, int, int], thr: int | None = None) -> str:
+    @staticmethod
+    def _ocr(screen: Any, img: tuple[bytes, int, int], label: str | None) -> str:
+        if label and hasattr(screen, "ocr_short"):
+            return screen.ocr_short(*img, label)
+        return screen.ocr(*img)
+
+    @staticmethod
+    def _scale(name: str, client: tuple[int, int, int, int]) -> int:
+        return UPSCALE[name] * (2 if client[3] < 900 else 1)  # small windows: enlarge a little
+
+    def read(self, screen: Any, name: str, client: tuple[int, int, int, int], thr: int | None = None,
+             label: str | None = None) -> str:
         raw, w, h = screen.grab(scale_region(REGIONS_1080[name], client))
-        img, w2, h2 = prepare(raw, w, h, UPSCALE[name], thr)
-        return screen.ocr(img, w2, h2)
+        return self._ocr(screen, prepare(raw, w, h, self._scale(name, client), thr), label)
 
     def read_round(self, screen: Any, client: tuple[int, int, int, int]) -> str | None:
         """Round text, trying a lower threshold when the screen is dimmed (e.g. behind augment cards)."""
         for thr in (None, 60):
-            rnd = parse_round(self.read(screen, "round", client, thr))
+            rnd = parse_round(self.read(screen, "round", client, thr, label="Stage"))
             if rnd:
                 return rnd
         return None
@@ -447,8 +549,7 @@ class ScreenWatcher:
         if digits is None:  # the shop bar isn't showing (scouting, carousel, augment pick)
             return None
         for thr in (None, 150):
-            img, w2, h2 = prepare(*digits, UPSCALE["gold_strip"], thr)
-            gold = parse_gold(screen.ocr(img, w2, h2))
+            gold = parse_gold(self._ocr(screen, prepare(*digits, self._scale("gold_strip", client), thr), "Gold"))
             if gold is not None:
                 return gold
         return None

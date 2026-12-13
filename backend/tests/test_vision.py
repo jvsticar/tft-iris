@@ -142,3 +142,15 @@ def test_augment_choices():
     assert ch[1]["verdict"] == "best_option" and ch[1]["rerolled"]
     pts = augment_points(ch)
     assert pts[0][0] == "bad" and "took A1 name" in pts[0][2] and pts[1][0] == "good"
+
+
+def test_label_helpers():
+    from iris.vision import hstack, strip_label, text_height
+    black, white = bytes((0, 0, 0, 255)), bytes((255, 255, 255, 255))
+    a = (black * 4, 2, 2)                 # 2x2 black
+    b = (white * 3 + black * 3 + white * 3, 3, 3)  # 3x3 with a black middle row
+    img, w, h = hstack(a, b, 1)
+    assert (w, h) == (6, 3) and len(img) == 6 * 3 * 4
+    assert text_height(*b) == 1 and text_height(white * 4, 2, 2) == 0
+    assert strip_label("Gold 34", "Gold") == "34" and strip_label("Stage 2-1", "Stage") == "2-1"
+    assert strip_label("Go1d 34", "Gold") == "34" and strip_label("34", "Gold") == "34"
