@@ -92,6 +92,7 @@ def main() -> int:
     screen, err = vision.make_screen()
     print("make_screen:", "ok" if screen else err)
     if screen is None:
+        print(f"::warning::Screen reader smoke FAILED: {err}")
         return 1
     fs = FrameScreen()
     names = {"A": "Cooking Pot", "B": "Jeweled Lotus", "C": "Pandora's Items II"}
@@ -110,7 +111,9 @@ def main() -> int:
     print("gold:", golds, "rounds:", rounds, "levels:", levels, "offers:", res["augment_offers"])
     ok = (golds == [12, None, None, 34, 34, 56, 56] and rounds[-1] == "2-3" and 6 in levels
           and res["augment_offers"] and res["augment_offers"][0]["slots"] == [["A"], ["B"], ["C"]])
-    print("SMOKE", "PASSED" if ok else "FAILED")
+    summary = f"gold={golds} rounds={rounds} levels={levels} offers={res['augment_offers']}"
+    # A build annotation, so the result is visible without reading the log.
+    print(f"::{'notice' if ok else 'warning'}::Screen reader smoke {'PASSED' if ok else 'FAILED'}: {summary}")
     return 0 if ok else 1
 
 
