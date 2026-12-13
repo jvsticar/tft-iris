@@ -95,15 +95,18 @@ def diagnose(fs: "FrameScreen") -> str:
     for name in ("round", "gold_strip", "level"):
         raw, w, h = vision.crop(f, W, H, *vision.REGIONS_1080[name])
         if name == "gold_strip":
-            out.append(f"coin={vision.find_coin(raw, w, h)}")
             d = vision.gold_digits(raw, w, h)
             if d:
                 raw, w, h = d
-        for scale in (1, 2, 3, 4):
+        for scale in (1, 2):
             img, w2, h2 = vision.prepare(raw, w, h, scale)
-            out.append(f"{name} x{scale} bin: {fs.ocr(img, w2, h2)!r}")
-        inv = bytes(255 - b if i % 4 != 3 else 255 for i, b in enumerate(raw))
-        out.append(f"{name} raw: {fs.ocr(raw, w, h)!r} inverted: {fs.ocr(inv, w, h)!r}")
+            for label, (im, a, b) in {
+                "pad40": vision.pad(img, w2, h2, 40),
+                "tile3": vision.tile(img, w2, h2, 3, h2 // 2),
+                "tile3pad": vision.pad(*vision.tile(img, w2, h2, 3, h2 // 2), 30),
+                "tile5pad": vision.pad(*vision.tile(img, w2, h2, 5, h2 // 2), 30),
+            }.items():
+                out.append(f"{name} x{scale} {label}: {fs.ocr(im, a, b)!r}")
     return " | ".join(out)
 
 

@@ -161,6 +161,29 @@ def prepare(bgra: bytes, w: int, h: int, scale: int, thr: int | None = None) -> 
     return bytes(out), out_w, out_h
 
 
+def pad(bgra: bytes, w: int, h: int, m: int) -> tuple[bytes, int, int]:
+    """Add a white margin of m pixels."""
+    W2 = w + 2 * m
+    white = b"\xff" * 4
+    rows = [white * W2] * m
+    for y in range(h):
+        rows.append(white * m + bgra[y * w * 4:(y + 1) * w * 4] + white * m)
+    rows += [white * W2] * m
+    return b"".join(rows), W2, h + 2 * m
+
+
+def tile(bgra: bytes, w: int, h: int, n: int, gap: int) -> tuple[bytes, int, int]:
+    """The same image n times side by side on white: Windows' text recognition skips lines that are
+    too short (a lone "34"), but reads "34 34 34"."""
+    white = b"\xff" * 4
+    W2 = n * w + (n - 1) * gap
+    rows = []
+    for y in range(h):
+        row = bgra[y * w * 4:(y + 1) * w * 4]
+        rows.append((row + white * gap) * (n - 1) + row)
+    return b"".join(rows), W2, h
+
+
 def crop(bgra: bytes, w: int, h: int, x1: int, y1: int, x2: int, y2: int) -> tuple[bytes, int, int]:
     x1, y1, x2, y2 = max(0, x1), max(0, y1), min(w, x2), min(h, y2)
     if x2 <= x1 or y2 <= y1:
