@@ -430,3 +430,20 @@ def test_review_with_screen_readings(kb, tmp_path):  # noqa: F811
     assert not any(p["code"] == "no_timeline" for p in eco["points"])
     aug = next(s for s in r["sections"] if s["key"] == "augments")
     assert aug["choices"][0]["picked"] == picked[0] and len(aug["choices"][0]["options"]) == 3
+
+
+def test_watcher_last_resort_is_the_game_process(tmp_path):
+    from iris.live import install_dir_from_settings, lockfile_candidates
+    live, events, running = FakeLive(), [], [True]
+    w = GameWatcher(lambda s: events.append("start"), lambda s: events.append("end"),
+                    client=live, lcu=FakeLcu(), clock=lambda: 0.0, process_fn=lambda: running[0])
+    w.poll()
+    assert events == ["start"] and w.status()["diagnostics"]["game_process"] == "running"
+    running[0] = False
+    w.poll(); w.poll()
+    assert events == ["start", "end"]
+    text = 'product_install_full_path: "E:/Games/Riot Games/League of Legends"\nother: 1\n'
+    assert str(install_dir_from_settings(text)).endswith("League of Legends")
+    f = tmp_path / "s.yaml"
+    f.write_text(text)
+    assert lockfile_candidates(f)[0].name == "lockfile" and "E:" in str(lockfile_candidates(f)[0])

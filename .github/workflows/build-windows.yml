@@ -28,6 +28,10 @@ jobs:
       - name: Test
         run: python -m pytest -q
 
+      - name: Screen reader smoke test (real Windows text recognition)
+        continue-on-error: true
+        run: python scripts/ocr_smoke.py
+
       - name: Version
         id: version
         shell: bash

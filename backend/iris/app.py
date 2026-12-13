@@ -18,13 +18,13 @@ from .app_update import AppUpdater, quit_process
 from .appconfig import ConfigStore
 from .assistant import Iris
 from .coach import Coach
+from .gamedata import GameData
 from .games import GameHistory, GameSync
 from .knowledge import Knowledge
-from .gamedata import GameData
-from .vision import ScreenWatcher
 from .live import GameWatcher
 from .server import serve
 from .updater import Updater
+from .vision import ScreenWatcher
 
 
 def _log_to_file(config: ConfigStore) -> None:
@@ -106,9 +106,13 @@ def build(config: ConfigStore) -> App:
         data = watcher_ref["w"].client.get("/activeplayer")
         if not isinstance(data, dict):
             return {}
-        return {"level": data.get("level"), "health": (data.get("championStats") or {}).get("currentHealth")}
+        return {"level": data.get("level"), "health": (data.get("championStats") or {}).get("currentHealth"),
+                "gold": data.get("currentGold")}
 
-    screen = ScreenWatcher(level_fn=live_player)
+    def augment_names() -> dict[str, str]:
+        return {api: a["name"] for api, a in kb.static.get("augments", {}).items()}
+
+    screen = ScreenWatcher(level_fn=live_player, augment_names_fn=augment_names)
 
     def on_start(status: dict[str, Any]) -> None:
         print("TFT game detected")
@@ -119,8 +123,7 @@ def build(config: ConfigStore) -> App:
         if config.config.auto_overlay:
             overlay.show()
         if config.config.screen_reading:
-            names = {api: a["name"] for api, a in kb.static.get("augments", {}).items()}
-            screen.start(names)
+            screen.start(augment_names())
 
     def on_end(recording: dict[str, Any]) -> None:
         print("TFT game ended")

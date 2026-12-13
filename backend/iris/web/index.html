@@ -412,12 +412,14 @@ function liveTick() {
     $("overlayBtn").classList.toggle("on", !!(s.overlay && s.overlay.visible));
     $("reviewBanner").classList.toggle("show", !!s.new_review);
     if (s.screen) $("screenDiag").textContent = s.screen.error ? `Screen reading: ${s.screen.error}`
-      : s.screen.running ? `Screen reading: on · ${s.screen.reads} reads · last: ${s.screen.last || "–"}` : "Screen reading: waiting for a game";
+      : s.screen.running ? `Screen reading: on · ${s.screen.reads} reads (gold read ${s.screen.gold_reads || 0}×) · last: ${s.screen.last || "–"}`
+      : s.screen.reads ? `Screen reading: last game ${s.screen.reads} reads, gold read ${s.screen.gold_reads || 0}×` : "Screen reading: waiting for a game";
     const d = (s.live && s.live.diagnostics) || {};
     if (s.live) $("detectDiag").textContent = s.live.enabled === false ? "Game detection: off" :
       `Game detection: ${live ? "in a TFT game" : "no TFT game"} · League client ${d.league_client || "?"}` +
       (d.phase ? ` (${d.phase}${d.lcu_mode ? ", " + d.lcu_mode : ""})` : "") +
-      ` · game API ${d.live_client || "?"}${d.live_mode ? " (" + d.live_mode + ")" : ""}`;
+      ` · game API ${d.live_client || "?"}${d.live_mode ? " (" + d.live_mode + ")" : ""}` +
+      (d.game_process ? ` · game process ${d.game_process}` : "");
   }).catch(() => {});
 }
 window.refreshBanner = liveTick;
@@ -454,12 +456,20 @@ async function checkAppUpdate(force) {
 }
 $("testCapture").onclick = async (e) => {
   e.preventDefault();
-  $("screenDiag").textContent = "Capturing in 3 seconds: switch to the TFT window…";
-  setTimeout(async () => {
+  let left = 5;
+  const tick = () => { $("screenDiag").textContent = `Capturing in ${left} s: switch to the TFT window…`; };
+  tick();
+  const timer = setInterval(async () => {
+    left -= 1;
+    if (left > 0) return tick();
+    clearInterval(timer);
     const r = await (await fetch("/api/vision/test", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" })).json();
+    const t = r.text || {};
+    const cards = (t.augments_read || []).filter(Boolean).length;
     $("screenDiag").textContent = r.error ? "Test capture: " + r.error
-      : `Test capture saved to ${r.folder}. Read: round "${r.text.round}", gold "${r.text.gold}", cards "${[r.text.aug0, r.text.aug1, r.text.aug2].join(" | ")}"`;
-  }, 3000);
+      : `Test capture saved to ${r.folder}. Round: ${t.round_read || "not read"} · gold: ${t.gold_read ?? (t.coin_found ? "coin found, number not read" : "not on screen")}` +
+        ` · augment cards recognised: ${cards}/3 (only while picking).`;
+  }, 1000);
 };
 $("checkUpdate").onclick = () => checkAppUpdate(true);
 $("updateInstall").onclick = async () => {

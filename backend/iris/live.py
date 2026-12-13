@@ -18,8 +18,9 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 LIVE_URL = "https://127.0.0.1:2999/liveclientdata"
 MAX_SNAPSHOTS = 1500  # ~4 hours at one per 10 s
@@ -88,6 +89,43 @@ def _lcu_from_lockfile(text: str) -> tuple[int, str] | None:
 
 
 LOCKFILES = [Path(r"C:\Riot Games\League of Legends\lockfile"), Path(r"D:\Riot Games\League of Legends\lockfile")]
+# Where the Riot Client records League's install folder (for installs outside the default path).
+PRODUCT_SETTINGS = Path(r"C:\ProgramData\Riot Games\Metadata\league_of_legends.live"
+                        r"\league_of_legends.live.product_settings.yaml")
+GAME_PROCESS = "league of legends.exe"
+
+
+def install_dir_from_settings(text: str) -> Path | None:
+    """product_install_full_path from the Riot Client's product settings (YAML, read without a parser)."""
+    for line in text.splitlines():
+        key, _, value = line.strip().partition(":")
+        if key.strip() == "product_install_full_path" and value.strip():
+            return Path(value.strip().strip("\"'"))
+    return None
+
+
+def lockfile_candidates(settings_file: Path = PRODUCT_SETTINGS) -> list[Path]:
+    out = []
+    try:
+        if settings_file.exists():
+            d = install_dir_from_settings(settings_file.read_text(errors="ignore"))
+            if d:
+                out.append(d / "lockfile")
+    except OSError:
+        pass
+    return out + [p for p in LOCKFILES if p not in out]
+
+
+def game_process_running() -> bool | None:
+    """Whether the game itself (League of Legends.exe, which also runs TFT) is open; None if unknown."""
+    try:
+        import psutil
+    except ImportError:
+        return None
+    try:
+        return any((p.info.get("name") or "").lower() == GAME_PROCESS for p in psutil.process_iter(["name"]))
+    except Exception:  # noqa: BLE001
+        return None
 
 
 class LcuClient:
@@ -124,7 +162,7 @@ class LcuClient:
                             return _lcu_from_lockfile(lock.read_text())
         except Exception:  # noqa: BLE001 - psutil missing or access denied: try the lockfile
             pass
-        for lock in LOCKFILES:
+        for lock in lockfile_candidates():
             try:
                 if lock.exists():
                     return _lcu_from_lockfile(lock.read_text())
@@ -168,7 +206,9 @@ def session_state(session: Any) -> tuple[str | None, str | None]:
 class GameWatcher:
     def __init__(self, on_start: Callable[[dict[str, Any]], None], on_end: Callable[[dict[str, Any]], None],
                  client: LiveClient | None = None, lcu: LcuClient | None = None, interval: float = 3.0,
-                 record_every: float = 10.0, clock: Callable[[], float] = time.time):
+                 record_every: float = 10.0, clock: Callable[[], float] = time.time,
+                 process_fn: Callable[[], bool | None] = game_process_running):
+        self.process_fn = process_fn
         self.client = client or LiveClient()
         self.lcu = lcu if lcu is not None else LcuClient()
         self.on_start, self.on_end = on_start, on_end
@@ -205,6 +245,12 @@ class GameWatcher:
         if live_mode is not None:
             # TFT's live API reports TFT, or sometimes an empty/unknown mode; League modes are excluded.
             return live_mode.upper() not in LEAGUE_MODES, live_mode or "TFT", "game client"
+        # Last resort, when neither API answers (e.g. the League client couldn't be read): the game
+        # process being open. It can't tell TFT from League, so it's only used without the client.
+        running = self.process_fn()
+        self.diag["game_process"] = {True: "running", False: "not running"}.get(running, "unknown")
+        if running and not self.lcu.found:
+            return True, "TFT", "game process"
         return False, None, "none"
 
     def _who_am_i(self) -> str | None:

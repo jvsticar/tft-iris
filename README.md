@@ -30,8 +30,13 @@ sitting on gold). IRIS writes it up automatically (needs Claude API credits), pl
 - **Overlay**: a small always-on-top window with the item recipe grid and an augment text lookup
   (no augment stats in-game). It opens and closes with your games (Borderless or Windowed mode).
 - **Game detection**: IRIS sees when a TFT game starts and ends through the League client's local
-  API and Riot's Live Client Data API (on your PC only), switches In-game mode for you, records
-  your level and gold over time if the game exposes them, and reviews the game after it ends.
+  API and Riot's Live Client Data API (on your PC only, with the game process as a last resort),
+  switches In-game mode for you, and reviews the game after it ends.
+- **Screen reading** (on by default, Borderless/Windowed mode): about once a second IRIS reads the
+  round, your gold (it finds the gold coin on the shop bar and reads the number next to it), your
+  level and the augment cards when they're up, using Windows' built-in text recognition. Settings
+  shows how many reads worked; **Save a test capture** saves what it sees to
+  `%LOCALAPPDATA%\IRIS\captures` if something looks off.
 
 ## Install (Windows)
 
