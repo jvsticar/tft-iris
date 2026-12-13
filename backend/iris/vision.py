@@ -60,7 +60,7 @@ def parse_round(text: str | None) -> str | None:
     return f"{stage}-{rnd}" if stage <= 8 and rnd <= 7 else None
 
 
-_LEVEL = re.compile(r"(?:lv|nv|niv|level|stufe)[a-z]*\.?\s*(10|[1-9])(?![0-9])", re.IGNORECASE)
+_LEVEL = re.compile(r"(?:lv|nv|niv|level|stufe)[a-z]*[.\-:]?\s*(10|[1-9])(?![0-9])", re.IGNORECASE)
 
 
 def parse_level(text: str | None) -> int | None:
