@@ -88,6 +88,25 @@ class FrameScreen(vision.WindowsScreen):
         return vision.crop(self.cur, W, H, x1, y1, x2, y2)
 
 
+def diagnose(fs: "FrameScreen") -> str:
+    """What the OCR returns for the short regions under different preparations."""
+    f = frame("2-1", "34", None)
+    out = []
+    for name in ("round", "gold_strip", "level"):
+        raw, w, h = vision.crop(f, W, H, *vision.REGIONS_1080[name])
+        if name == "gold_strip":
+            out.append(f"coin={vision.find_coin(raw, w, h)}")
+            d = vision.gold_digits(raw, w, h)
+            if d:
+                raw, w, h = d
+        for scale in (1, 2, 3, 4):
+            img, w2, h2 = vision.prepare(raw, w, h, scale)
+            out.append(f"{name} x{scale} bin: {fs.ocr(img, w2, h2)!r}")
+        inv = bytes(255 - b if i % 4 != 3 else 255 for i, b in enumerate(raw))
+        out.append(f"{name} raw: {fs.ocr(raw, w, h)!r} inverted: {fs.ocr(inv, w, h)!r}")
+    return " | ".join(out)
+
+
 def main() -> int:
     screen, err = vision.make_screen()
     print("make_screen:", "ok" if screen else err)
@@ -95,6 +114,10 @@ def main() -> int:
         print(f"::warning::Screen reader smoke FAILED: {err}")
         return 1
     fs = FrameScreen()
+    try:
+        print(f"::notice::OCR diagnosis: {diagnose(fs)}")
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::OCR diagnosis crashed: {e!r}")
     names = {"A": "Cooking Pot", "B": "Jeweled Lotus", "C": "Pandora's Items II"}
     fs.frames = [frame("2-1", "12", None), frame("2-1", None, list(names.values())),
                  frame("2-1", None, list(names.values())), frame("2-2", "34", None), frame("2-2", "34", None),
