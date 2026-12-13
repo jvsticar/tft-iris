@@ -428,8 +428,13 @@ class WindowsScreen:
         th = text_height(bgra, w, h)
         if not th:
             return ""
-        img = hstack(self.render_label(label, th), (bgra, w, h), max(6, th))
-        return strip_label(self.ocr(*img), label)
+        word = self.render_label(label, th)
+        text = ""
+        for gap in (max(4, th // 2), max(6, th)):  # a lone "0" is only read close to the word
+            text = strip_label(self.ocr(*hstack(word, (bgra, w, h), gap)), label)
+            if text:
+                break
+        return text
 
 
 def make_screen() -> Any:
