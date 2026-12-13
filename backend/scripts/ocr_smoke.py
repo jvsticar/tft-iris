@@ -88,26 +88,41 @@ class FrameScreen(vision.WindowsScreen):
         return vision.crop(self.cur, W, H, x1, y1, x2, y2)
 
 
+def pack(img: bytes, w: int, h: int) -> str:
+    """A 1-bit picture of a prepared image, small enough for a build annotation."""
+    import base64
+    import zlib
+    bits = bytes(1 if img[i] < 128 else 0 for i in range(0, w * h * 4, 4))
+    return f"{w}x{h}:" + base64.b64encode(zlib.compress(bits, 9)).decode()
+
+
+def opaque(raw: bytes) -> bytes:
+    return bytes(255 if i % 4 == 3 else b for i, b in enumerate(raw))
+
+
+def inverted(raw: bytes) -> bytes:
+    return bytes(255 if i % 4 == 3 else 255 - b for i, b in enumerate(raw))
+
+
 def diagnose(fs: "FrameScreen") -> str:
     """What the OCR returns for the short regions under different preparations."""
     f = frame("2-1", "34", None)
-    out = []
+    out, pics = [], []
     for name in ("round", "gold_strip", "level"):
         raw, w, h = vision.crop(f, W, H, *vision.REGIONS_1080[name])
         if name == "gold_strip":
             d = vision.gold_digits(raw, w, h)
             if d:
                 raw, w, h = d
-        for scale in (1, 2):
-            img, w2, h2 = vision.prepare(raw, w, h, scale)
-            for label, (im, a, b) in {
-                "pad40": vision.pad(img, w2, h2, 40),
-                "tile3": vision.tile(img, w2, h2, 3, h2 // 2),
-                "tile3pad": vision.pad(*vision.tile(img, w2, h2, 3, h2 // 2), 30),
-                "tile5pad": vision.pad(*vision.tile(img, w2, h2, 5, h2 // 2), 30),
-            }.items():
-                out.append(f"{name} x{scale} {label}: {fs.ocr(im, a, b)!r}")
-    return " | ".join(out)
+        img, w2, h2 = vision.prepare(raw, w, h, 1)
+        pics.append(f"{name}={pack(img, w2, h2)}")
+        out.append(f"{name} opaque: {fs.ocr(opaque(raw), w, h)!r}")
+        inv = inverted(raw)
+        out.append(f"{name} inverted: {fs.ocr(inv, w, h)!r}")
+        out.append(f"{name} inverted pad: {fs.ocr(*vision.pad(inv, w, h, 30))!r}")
+        big = vision.pad(*vision.tile(inv, w, h, 3, h), 30)
+        out.append(f"{name} inverted tile3 pad: {fs.ocr(*big)!r}")
+    return " | ".join(out) + " || " + " ".join(pics)
 
 
 def main() -> int:
