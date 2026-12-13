@@ -138,7 +138,7 @@ def main() -> int:
     names = {"A": "Cooking Pot", "B": "Jeweled Lotus", "C": "Pandora's Items II"}
     fs.frames = [frame("2-1", "12", None), frame("2-1", None, list(names.values())),
                  frame("2-1", None, list(names.values())), frame("2-2", "34", None), frame("2-2", "34", None),
-                 frame("2-3", "56", None), frame("2-3", "56", None)]
+                 frame("2-3", "56", None), frame("2-3", "56", None), frame("2-5", "7", None), frame("2-5", "108", None)]
     sw = vision.ScreenWatcher(screen_factory=lambda: (fs, None))
     sw.matcher = vision.AugmentMatcher(names)
     for _ in range(len(fs.frames)):
@@ -149,7 +149,7 @@ def main() -> int:
     rounds = [s["round"] for s in res["samples"]]
     levels = [s["level"] for s in res["samples"]]
     print("gold:", golds, "rounds:", rounds, "levels:", levels, "offers:", res["augment_offers"])
-    ok = (golds == [12, None, None, 34, 34, 56, 56] and rounds[-1] == "2-3" and 6 in levels
+    ok = (golds == [12, None, None, 34, 34, 56, 56, 7, 108] and rounds[-1] == "2-5" and 6 in levels
           and res["augment_offers"] and res["augment_offers"][0]["slots"] == [["A"], ["B"], ["C"]])
     summary = f"gold={golds} rounds={rounds} levels={levels} offers={res['augment_offers']}"
     # A build annotation, so the result is visible without reading the log.

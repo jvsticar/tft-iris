@@ -7,9 +7,9 @@ def test_parsers():
     assert parse_round("Stage 3-2") == "3-2" and parse_round("4 - 1") == "4-1" and parse_round("2–5") == "2-5"
     assert parse_round("") is None and parse_round("9-9") is None and parse_round("123") is None
     assert parse_round("#21") == "2-1"   # dash lost by the OCR
-    assert parse_gold("54") == 54 and parse_gold(" 1O ") == 10 and parse_gold("abc") is None
+    assert parse_gold("54") == 54 and parse_gold(" 1O ") == 10 and parse_gold("10B") == 108 and parse_gold("abc") is None
     assert parse_gold("1234") is None and parse_gold(None) is None
-    assert parse_level("| Lvl. 2 a") == 2 and parse_level("Nv. 10") == 10 and parse_level("0/2") is None
+    assert parse_level("| Lvl. 2 a") == 2 and parse_level("Nv. 10") == 10 and parse_level("LVI- 6") == 6 and parse_level("0/2") is None
 
 
 def test_augment_matcher():

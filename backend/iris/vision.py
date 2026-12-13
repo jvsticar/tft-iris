@@ -70,6 +70,7 @@ def parse_level(text: str | None) -> int | None:
 
 def parse_gold(text: str | None) -> int | None:
     t = (text or "").replace("O", "0").replace("o", "0").replace("l", "1").replace("I", "1").replace("S", "5")
+    t = t.replace("B", "8").replace("Z", "2")
     digits = re.sub(r"[^0-9]", "", t)
     if not digits or len(digits) > 3:
         return None
@@ -548,8 +549,9 @@ class ScreenWatcher:
         self._shop_visible = digits is not None
         if digits is None:  # the shop bar isn't showing (scouting, carousel, augment pick)
             return None
-        for thr in (None, 150):
-            gold = parse_gold(self._ocr(screen, prepare(*digits, self._scale("gold_strip", client), thr), "Gold"))
+        base = self._scale("gold_strip", client)
+        for scale, thr in ((base, None), (base * 2, None), (base, 150)):  # a lone digit reads better larger
+            gold = parse_gold(self._ocr(screen, prepare(*digits, scale, thr), "Gold"))
             if gold is not None:
                 return gold
         return None
