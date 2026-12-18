@@ -22,6 +22,9 @@ from .gamedata import GameData
 from .games import GameHistory, GameSync
 from .knowledge import Knowledge
 from .live import GameWatcher
+from .rift.coach import RiftCoach
+from .rift.history import RiftHistory, RiftSync
+from .rift.static import RiftStatic
 from .server import serve
 from .updater import Updater
 from .vision import ScreenWatcher
@@ -77,11 +80,13 @@ class App:
     overlay: Overlay
     app_updater: AppUpdater
     screen: ScreenWatcher | None = None
+    rift: RiftCoach | None = None
 
     def serve(self, port: int = 0, open_browser: bool = False):
         return serve(self.iris, port=port, open_browser=open_browser, config=self.config, updater=self.updater,
                      library=self.library, coach=self.coach, watcher=self.watcher, overlay=self.overlay,
-                     app_updater=self.app_updater, quit_app=quit_process, screen=self.screen)
+                     app_updater=self.app_updater, quit_app=quit_process, screen=self.screen,
+                     rift=self.rift)
 
 
 def build(config: ConfigStore) -> App:
@@ -98,6 +103,12 @@ def build(config: ConfigStore) -> App:
     sync = GameSync(history, lambda: config.meta_settings(), lambda: config.config.riot_id)
     coach = Coach(kb, history, sync)
     coach.writer = iris.write_review
+    data_dir = kb.settings.data_dir
+    rift_history = RiftHistory(data_dir / "lol_games.sqlite")
+    rift_sync = RiftSync(rift_history, lambda: config.meta_settings(), lambda client: sync.puuid(client))
+    rift = RiftCoach(rift_history, rift_sync, RiftStatic(data_dir / "lol_static"), sync.known_puuid)
+    rift.writer = iris.write_rift_review
+    kb.rift = rift
     overlay = Overlay()
     watcher_ref: dict[str, Any] = {}
 
@@ -115,29 +126,37 @@ def build(config: ConfigStore) -> App:
     screen = ScreenWatcher(level_fn=live_player, augment_names_fn=augment_names)
 
     def on_start(status: dict[str, Any]) -> None:
-        print("TFT game detected")
+        game = status.get("game")
+        print(f"{game} game detected")
         if config.config.auto_detect:
-            iris.set_in_game(True)
+            iris.set_in_game(True, game)
         if not config.config.riot_id and status.get("riot_id"):
             config.update({"riot_id": status["riot_id"]})  # learned from the game client
+        if game == "lol":
+            return  # League: recorded silently by the watcher; nothing is shown during the game
         if config.config.auto_overlay:
             overlay.show()
-        if config.config.screen_reading:
+        if config.config.screen_reading and game == "tft":
             screen.start(augment_names())
 
     def on_end(recording: dict[str, Any]) -> None:
-        print("TFT game ended")
+        game = recording.get("game")
+        print(f"{game} game ended")
         if config.config.auto_detect:
             iris.set_in_game(False)
+        if game == "lol":
+            rift.after_game(recording)
+            return
         if config.config.auto_overlay:
             overlay.hide()
         if screen.status.get("running") or screen.samples:
             recording = {**recording, "vision": screen.stop()}
-        coach.after_game(recording)
+        if game == "tft":
+            coach.after_game(recording)
 
     watcher = GameWatcher(on_start, on_end)
     watcher_ref["w"] = watcher
-    return App(config, iris, updater, library, coach, watcher, overlay, AppUpdater(), screen)
+    return App(config, iris, updater, library, coach, watcher, overlay, AppUpdater(), screen, rift)
 
 
 def _older_than(path, hours: float) -> bool:
@@ -157,6 +176,8 @@ def auto_update(app: App) -> None:
         app.updater.start(static_only=True)
     if config.config.riot_api_key and config.config.riot_id:
         app.coach.sync_in_background()
+        if getattr(app, "rift", None):
+            app.rift.sync_in_background()
 
 
 def main() -> None:

@@ -15,7 +15,22 @@ const attr = (s) => esc(String(s ?? ""));
 const place = (p) => `<span class="place p${p}">${p}</span>`;
 const when = (ms) => ms ? new Date(ms).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 
+// The Review tab covers TFT and Summoner's Rift; the switch at the top of the list picks one.
+const mode = () => localStorage.getItem("reviewGame") || "tft";
+function setMode(m) {
+  localStorage.setItem("reviewGame", m);
+  document.querySelectorAll("#reviewSwitch button").forEach(b => b.classList.toggle("on", b.dataset.game === m));
+}
+document.querySelectorAll("#reviewSwitch button").forEach(b => b.onclick = () => {
+  if (b.dataset.game === mode()) return;
+  setMode(b.dataset.game); current = null; clearTimeout(pollTimer);
+  $("gameList").innerHTML = ""; $("gameDetail").innerHTML = "";
+  open();
+});
+
 async function open() {
+  setMode(mode());
+  if (mode() === "lol") return window.riftView.open();
   await UI().ensureGameData();
   await load();
 }
@@ -25,7 +40,7 @@ async function load() {
   catch (e) { $("gameList").innerHTML = `<div class="empty-note">${esc(e.message)}</div>`; return; }
   renderList();
   clearTimeout(pollTimer);
-  if (data.sync.running || data.waiting) pollTimer = setTimeout(load, 3000);
+  if (data.sync.running || data.waiting) pollTimer = setTimeout(() => mode() === "tft" && load(), 3000);
   if (!current && data.games.length) openGame(data.new_review || data.games[0].match_id);
   else if (!data.games.length) $("gameDetail").innerHTML = emptyDetail();
 }
@@ -147,5 +162,9 @@ function pollWriteup(id) {
 }
 const ordinal = (n) => n + ({ 1: "st", 2: "nd", 3: "rd" }[n] || "th");
 
-window.gamesView = { open, openGame: async (id) => { showView("games"); await open(); openGame(id); } };
+window.gamesView = {
+  open, mode,
+  openGame: async (id) => { setMode("tft"); showView("games"); await load(); openGame(id); },
+  openRift: async (id) => { setMode("lol"); showView("games"); await window.riftView.openGame(id); },
+};
 })();

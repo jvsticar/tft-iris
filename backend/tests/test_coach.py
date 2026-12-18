@@ -182,22 +182,25 @@ def test_watcher_detects_tft_games_and_records():
                     client=live, lcu=FakeLcu(), record_every=10, clock=lambda: t["now"])
     w.poll()
     assert events == []
-    live.stats = {"gameMode": "CLASSIC"}  # League, not TFT
+    live.stats = {"gameMode": "CLASSIC"}  # a League game is detected as League
     w.poll()
-    assert events == []
-    live.stats = {"gameMode": "TFT"}
+    assert events[0][0] == "start" and events[0][1]["game"] == "lol"
+    live.stats = {"gameMode": "TFT"}       # a different game: the League one ends, TFT starts
     w.poll()
+    assert [e[0] for e in events] == ["start", "end", "start"] and events[1][1]["game"] == "lol"
+    events.clear()
+    w.snapshots = []
     t["now"] = 5
     w.poll()  # too soon to record again
     t["now"] = 11
     w.poll()
-    assert events[0][0] == "start" and events[0][1]["riot_id"] == "Me#NA1"
-    assert len(w.snapshots) == 2 and w.snapshots[0] == {"game_time": 312.4, "level": 5, "gold": 32.0, "health": 80.0}
+    assert events == [] and w.status()["game"] == "tft" and w.riot_id == "Me#NA1"
+    assert len(w.snapshots) == 1 and w.snapshots[0] == {"game_time": 312.4, "level": 5, "gold": 32.0, "health": 80.0}
     live.stats = None
     w.poll()
-    assert len(events) == 1  # one miss is a blip
+    assert len(events) == 0  # one miss is a blip
     w.poll()
-    assert events[1][0] == "end" and len(events[1][1]["snapshots"]) == 2 and not w.in_game
+    assert events[0][0] == "end" and len(events[0][1]["snapshots"]) == 1 and not w.in_game
 
 
 class FakeLcu:
@@ -223,9 +226,9 @@ def test_watcher_uses_league_client_first():
     live.stats = None  # the game's own API isn't up yet: the League client is enough
     w.poll()
     assert events[0][0] == "start" and events[0][1]["riot_id"] == "Client Me#OCE"
-    lcu.session = {"phase": "InProgress", "map": {"gameMode": "CLASSIC"}}  # a League game is not TFT
-    w.poll(); w.poll()
-    assert events[-1][0] == "end"
+    lcu.session = {"phase": "InProgress", "map": {"gameMode": "CLASSIC"}}  # now a League game
+    w.poll()
+    assert [e[0] for e in events] == ["start", "end", "start"] and events[-1][1]["game"] == "lol"
 
 
 def test_watcher_falls_back_to_game_client_with_unknown_mode():

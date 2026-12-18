@@ -13,6 +13,7 @@ coach for high-elo players, built from high-rank ranked games (Platinum+ by defa
 | In-game overlay (item recipes, augment text) | built |
 | In-app updates | built |
 | Voice: IRIS reads replies aloud | built (speech input: planned) |
+| League of Legends (Summoner's Rift) post-game review | built |
 
 ## What's in the app
 
@@ -37,6 +38,16 @@ sitting on gold). IRIS writes it up automatically (needs Claude API credits), pl
   level and the augment cards when they're up, using Windows' built-in text recognition. Settings
   shows how many reads worked; **Save a test capture** saves what it sees to
   `%LOCALAPPDATA%\IRIS\captures` if something looks off.
+- **League of Legends review** (Review tab, **Summoner's Rift** switch): IRIS notices your Summoner's
+  Rift games too. While you play she quietly records your gold, level, deaths and items every five
+  seconds (nothing on screen). After the game she downloads the match and its timeline from Riot
+  and reviews five things, each graded: **deaths** (where, who killed you, allies near, gold you
+  were holding, what your team lost while you were dead, all on a minimap), **laning** (gold, CS
+  and XP against your lane opponent at 10 and 15, with a gold-difference chart), **map and
+  objectives** (kill participation, where you were for each dragon and Baron, where you spent
+  each phase), **vision** and **economy and build** (completed items, gold left unspent). She also
+  writes it up and tracks patterns across games (how you die, what keeps happening). Ranked and
+  normal Summoner's Rift games only; ARAM and other modes are skipped. There is no video recording.
 
 ## Install (Windows)
 
@@ -76,3 +87,7 @@ review. IRIS never reads game memory or touches game files; game detection uses 
 and Riot's Live Client Data API. The optional screen reader (Settings) reads your gold, the round
 and the augment cards you're offered from your own screen while you play, shows nothing during the
 game, keeps no images, and only uses what it read in the post-game review.
+
+For League of Legends IRIS gives no in-game help at all: no timers, no enemy cooldown or
+summoner-spell tracking, no "go here" calls. During a League game it only records your own
+stats from the Live Client Data API; everything else waits for the post-game review.

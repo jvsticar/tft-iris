@@ -125,7 +125,7 @@
 </header>
 <div class="banner" id="updateBanner"><span id="updateText"></span><button id="updateInstall">Install &amp; restart</button><button class="x" id="updateDismiss">Later</button></div>
 <div class="banner" id="reviewBanner"><span>Your last game has been reviewed.</span><button id="reviewOpen">Open review</button><button class="x" id="reviewDismiss">Dismiss</button></div>
-<div class="ingame-banner">In-game mode: IRIS answers as a reference guide, with no live calls and no augment stats.</div>
+<div class="ingame-banner">In-game mode: IRIS answers as a reference guide only (no live calls, no augment stats, no League timers). Your review comes after the game.</div>
 
 <section class="view active" id="chatView">
 <main id="scroller">
@@ -154,7 +154,7 @@
 </section>
 
 <section class="view" id="gamesView">
-  <aside class="comp-list" id="gameList"></aside>
+  <aside class="comp-list"><div class="review-switch" id="reviewSwitch"><button data-game="tft">TFT</button><button data-game="lol">Summoner's Rift</button></div><div class="game-list" id="gameList"></div></aside>
   <div class="comp-detail" id="gameDetail"></div>
 </section>
 
@@ -410,7 +410,7 @@ function liveTick() {
     $("ingame").checked = s.in_game; document.body.classList.toggle("ingame", s.in_game);
     if (live) $("status").innerHTML = `<span class="live-dot"></span>TFT game detected<br>${esc(setLabel(s.set))}`;
     $("overlayBtn").classList.toggle("on", !!(s.overlay && s.overlay.visible));
-    $("reviewBanner").classList.toggle("show", !!s.new_review);
+    $("reviewBanner").classList.toggle("show", !!(s.new_review || s.new_rift_review));
     if (s.screen) $("screenDiag").textContent = s.screen.error ? `Screen reading: ${s.screen.error}`
       : s.screen.running ? `Screen reading: on · ${s.screen.reads} reads (gold read ${s.screen.gold_reads || 0}×) · last: ${s.screen.last || "–"}`
       : s.screen.reads ? `Screen reading: last game ${s.screen.reads} reads, gold read ${s.screen.gold_reads || 0}×` : "Screen reading: waiting for a game";
@@ -424,8 +424,15 @@ function liveTick() {
 }
 window.refreshBanner = liveTick;
 setInterval(liveTick, 4000);
-$("reviewOpen").onclick = () => { $("reviewBanner").classList.remove("show"); window.gamesView.openGame(lastStatus.new_review); };
-$("reviewDismiss").onclick = async () => { await fetch("/api/games/seen", { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" }); $("reviewBanner").classList.remove("show"); };
+$("reviewOpen").onclick = () => {
+  $("reviewBanner").classList.remove("show");
+  if (lastStatus.new_rift_review) window.gamesView.openRift(lastStatus.new_rift_review);
+  else window.gamesView.openGame(lastStatus.new_review);
+};
+$("reviewDismiss").onclick = async () => {
+  for (const u of ["/api/games/seen", "/api/rift/seen"]) await fetch(u, { method: "POST", headers: {"Content-Type": "application/json"}, body: "{}" });
+  $("reviewBanner").classList.remove("show");
+};
 $("overlayBtn").onclick = async () => {
   if (lastStatus && lastStatus.overlay && lastStatus.overlay.supported) {
     await fetch("/api/overlay", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ show: !lastStatus.overlay.visible }) });
@@ -488,6 +495,7 @@ refreshStatus().then(s => {
 </script>
 <script src="/ui.js"></script>
 <script src="/stats.js"></script>
+<script src="/rift.js"></script>
 <script src="/games.js"></script>
 </body>
 </html>

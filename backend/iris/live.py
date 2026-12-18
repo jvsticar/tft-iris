@@ -1,4 +1,4 @@
-"""Game detection and recorder, using Riot's official Live Client Data API.
+"""Game detection (TFT and League) and recorder, using the League client's local API and Riot's official Live Client Data API.
 
 While a game runs, the game client serves https://127.0.0.1:2999/liveclientdata/ on your own
 PC. IRIS polls it to know when a TFT game starts and ends (to switch on Riot's in-game rules
@@ -52,6 +52,22 @@ def snapshot(data: dict[str, Any]) -> dict[str, Any]:
     stats = ap.get("championStats") or {}
     snap = {"game_time": gd.get("gameTime"), "level": ap.get("level"), "gold": ap.get("currentGold"),
             "health": stats.get("currentHealth")}
+    return {k: (round(v, 1) if isinstance(v, float) else v) for k, v in snap.items() if v is not None}
+
+
+def lol_snapshot(data: dict[str, Any]) -> dict[str, Any]:
+    """Your state in a League game: gold, level, whether you're dead, score, items."""
+    ap = data.get("activePlayer") or {}
+    gd = data.get("gameData") or {}
+    name = ap.get("riotId") or ap.get("summonerName")
+    me = next((p for p in data.get("allPlayers") or []
+               if name and name in (p.get("riotId"), p.get("summonerName"))), {})
+    sc = me.get("scores") or {}
+    snap = {"game_time": gd.get("gameTime"), "gold": ap.get("currentGold"), "level": ap.get("level"),
+            "dead": me.get("isDead"), "respawn": me.get("respawnTimer"), "kills": sc.get("kills"),
+            "deaths": sc.get("deaths"), "assists": sc.get("assists"), "cs": sc.get("creepScore"),
+            "ward_score": sc.get("wardScore"),
+            "items": [i.get("itemID") for i in me.get("items") or [] if isinstance(i, dict)] or None}
     return {k: (round(v, 1) if isinstance(v, float) else v) for k, v in snap.items() if v is not None}
 
 
@@ -216,6 +232,9 @@ class GameWatcher:
         self.clock = clock
         self.enabled = True
         self.in_game = False
+        self.game: str | None = None   # "tft", "lol" or "unknown" while in a game
+        self.events: list[dict[str, Any]] = []
+        self.record_every_lol = 5.0
         self.mode: str | None = None
         self.riot_id: str | None = None
         self.started_at: float | None = None
@@ -227,31 +246,40 @@ class GameWatcher:
         self.diag: dict[str, Any] = {}
 
     def status(self) -> dict[str, Any]:
-        return {"enabled": self.enabled, "in_game": self.in_game, "mode": self.mode, "riot_id": self.riot_id,
+        return {"enabled": self.enabled, "in_game": self.in_game, "game": self.game if self.in_game else None,
+                "mode": self.mode, "riot_id": self.riot_id,
                 "started_at": self.started_at, "snapshots": len(self.snapshots), "diagnostics": self.diag}
 
-    def detect(self) -> tuple[bool, str | None, str]:
-        """(in a TFT game?, mode, which signal said so)."""
+    def detect(self) -> tuple[str | None, str | None, str]:
+        """(which game is running: "tft", "lol", "unknown" or None, mode, which signal said so)."""
         phase, mode = session_state(self.lcu.get("/lol-gameflow/v1/session"))
         stats = self.client.get("/gamestats")
         live_mode = str(stats.get("gameMode") or "") if isinstance(stats, dict) else None
         self.diag = {"league_client": "found" if self.lcu.found else "not found", "phase": phase, "lcu_mode": mode,
                      "live_client": "responding" if live_mode is not None else "not responding",
                      "live_mode": live_mode, "checked_at": self.clock()}
+
+        def kind_of(m: str) -> str:
+            # TFT's live API reports TFT, or sometimes an empty/unknown mode; League modes are listed.
+            return "lol" if m.upper() in LEAGUE_MODES else "tft"
+
         if phase is not None:  # the League client is the most reliable signal
-            is_tft = (mode or "").upper().startswith("TFT") or (mode is None and live_mode is not None
-                                                                and live_mode.upper() not in LEAGUE_MODES)
-            return phase in IN_GAME_PHASES and is_tft, mode or live_mode, "league client"
+            if phase not in IN_GAME_PHASES:
+                return None, mode, "league client"
+            if mode:
+                return ("tft" if mode.upper().startswith("TFT") else kind_of(mode)), mode, "league client"
+            if live_mode is not None:
+                return kind_of(live_mode), live_mode, "league client"
+            return None, None, "league client"
         if live_mode is not None:
-            # TFT's live API reports TFT, or sometimes an empty/unknown mode; League modes are excluded.
-            return live_mode.upper() not in LEAGUE_MODES, live_mode or "TFT", "game client"
+            return kind_of(live_mode), live_mode or "TFT", "game client"
         # Last resort, when neither API answers (e.g. the League client couldn't be read): the game
         # process being open. It can't tell TFT from League, so it's only used without the client.
         running = self.process_fn()
         self.diag["game_process"] = {True: "running", False: "not running"}.get(running, "unknown")
         if running and not self.lcu.found:
-            return True, "TFT", "game process"
-        return False, None, "none"
+            return "unknown", None, "game process"
+        return None, None, "none"
 
     def _who_am_i(self) -> str | None:
         me = self.lcu.get("/lol-summoner/v1/current-summoner")
@@ -260,31 +288,44 @@ class GameWatcher:
         return riot_id_of(self.client.get("/activeplayername"))
 
     def poll(self) -> None:
-        playing, mode, source = self.detect() if self.enabled else (False, None, "off")
-        if playing:
+        kind, mode, source = self.detect() if self.enabled else (None, None, "off")
+        if kind is not None:
             self._misses = 0
+            if self.in_game and kind != self.game and "unknown" not in (kind, self.game):
+                self._end()   # one game ended and another began between two polls
             now = self.clock()
             if not self.in_game:
-                print(f"game watcher: TFT game detected via {source} (mode {mode})")
-                self.in_game, self.mode, self.started_at = True, mode, now
-                self.snapshots, self._last_record = [], float("-inf")
+                print(f"game watcher: {kind} game detected via {source} (mode {mode})")
+                self.in_game, self.game, self.mode, self.started_at = True, kind, mode, now
+                self.snapshots, self.events, self._last_record = [], [], float("-inf")
                 self.riot_id = self._who_am_i() or self.riot_id
                 self.on_start(self.status())
-            if now - self._last_record >= self.record_every and len(self.snapshots) < MAX_SNAPSHOTS:
+            every = self.record_every_lol if self.game == "lol" else self.record_every
+            if now - self._last_record >= every and len(self.snapshots) < MAX_SNAPSHOTS:
                 self._last_record = now
                 data = self.client.get("/allgamedata")
                 if isinstance(data, dict):
                     self.riot_id = self.riot_id or riot_id_of(data)
-                    snap = snapshot(data)
+                    if self.game == "lol":
+                        snap = lol_snapshot(data)
+                        events = (data.get("events") or {}).get("Events")
+                        if isinstance(events, list):
+                            self.events = events   # the game sends the whole list each time
+                    else:
+                        snap = snapshot(data)
                     if snap:
                         self.snapshots.append(snap)
         elif self.in_game:
             self._misses += 1
             if self._misses >= 2:  # two misses in a row, not a blip
-                print("game watcher: game ended")
-                self.in_game = False
-                self.on_end({**self.status(), "ended_at": self.clock(), "snapshots": self.snapshots})
-                self.snapshots = []
+                self._end()
+
+    def _end(self) -> None:
+        print(f"game watcher: {self.game} game ended")
+        status = self.status()
+        self.in_game = False
+        self.on_end({**status, "ended_at": self.clock(), "snapshots": self.snapshots, "events": self.events})
+        self.snapshots, self.events = [], []
 
     def _run(self) -> None:
         while not self._stop.wait(self.interval):

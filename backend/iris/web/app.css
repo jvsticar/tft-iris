@@ -167,3 +167,48 @@ svg.goldchart { width: 100%; max-width: 680px; height: auto; margin-top: 10px; d
 svg.goldchart rect { fill: #4b4f6b; } svg.goldchart rect.full { fill: var(--accent-2); }
 svg.goldchart .cap { stroke: rgba(245,196,81,.5); stroke-dasharray: 4 3; }
 svg.goldchart .lbl { fill: var(--muted); font-size: 10px; } svg.goldchart .lv { fill: #9ef3ff; font-size: 10px; font-weight: 700; }
+
+/* Review tab: TFT / Summoner's Rift switch */
+.review-switch { display: flex; gap: 4px; padding: 10px 12px 0; }
+.review-switch button { flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.review-switch button.on { color: var(--text); border-color: var(--accent); background: #191c2b; }
+.game-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+
+/* Summoner's Rift review */
+.wl { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-weight: 700; font-size: 12px; margin-right: 3px; flex: none; }
+.wl.w { background: rgba(74,222,128,.18); color: #4ade80; } .wl.l { background: rgba(242,109,109,.18); color: #f59a9a; }
+.wl.big { width: auto; padding: 1px 8px; font-size: 13px; vertical-align: middle; }
+.lol-ic { border-radius: 8px; border: 1px solid var(--line); flex: none; background: var(--panel-2); }
+.lol-item { border-radius: 5px; border: 1px solid var(--line); background: var(--panel-2); }
+.lol-items { display: flex; gap: 5px; margin: 6px 0 4px; }
+.rsec.costly { border-color: rgba(242,109,109,.4); }
+.deaths-wrap { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-top: 10px; }
+.minimap { width: 300px; height: 300px; border-radius: 10px; border: 1px solid var(--line); flex: none; }
+.minimap .shade { fill: rgba(10,12,20,.35); }
+.minimap .death circle { fill: #ef4444; stroke: #fff; stroke-width: 1.5; }
+.minimap .death text { fill: #fff; font-size: 10px; font-weight: 700; pointer-events: none; }
+.minimap .kill { fill: #4ade80; stroke: #0b1a10; stroke-width: 1; } .minimap .kill.assist { fill: #60a5fa; }
+.map-legend { font-size: 12px; color: var(--muted); } .map-legend .lg.death { color: #ef4444; } .map-legend .lg.kill { color: #4ade80; } .map-legend .lg.assist { color: #60a5fa; }
+table.lol-deaths { margin-top: 10px; font-size: 12.5px; }
+table.lol-deaths tr.worst td { background: rgba(242,109,109,.08); }
+.dnum { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #ef4444; color: #fff; font-size: 10.5px; font-weight: 700; }
+.tag { display: inline-block; background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--muted); margin: 1px 0; }
+table.lane-cmp { margin-top: 10px; width: auto; } table.lane-cmp td, table.lane-cmp th { padding: 4px 10px; text-align: center; }
+table.lane-cmp td.pos { color: #4ade80; } table.lane-cmp td.neg { color: #f59a9a; }
+.diffchart { width: 100%; max-width: 680px; height: auto; margin-top: 10px; }
+.diffchart .zero { stroke: var(--line); } .diffchart .line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.diffchart .area { fill: rgba(139,123,255,.15); } .diffchart .lbl { fill: var(--muted); font-size: 10px; } .diffchart .hit { fill: transparent; }
+.diffchart .hit:hover { fill: var(--accent); }
+.obj-line { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.obj { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12.5px; background: var(--panel-2); }
+.obj span { display: block; font-size: 11px; color: var(--muted); }
+.obj.ours { border-color: rgba(74,222,128,.35); } .obj.theirs { border-color: rgba(242,109,109,.35); }
+.presence { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-width: 680px; }
+.pbar { display: flex; height: 18px; border-radius: 5px; overflow: hidden; font-size: 10.5px; }
+.pbar span { display: grid; place-items: center; color: #0d0f14; white-space: nowrap; overflow: hidden; }
+.pbar .z-lane { background: #8b7bff; } .pbar .z-jungle { background: #4ade80; } .pbar .z-river { background: #60a5fa; }
+.pbar .z-enemy { background: #f59a9a; } .pbar .z-base { background: #3a4160; color: var(--text); }
+.item-line { position: relative; height: 54px; margin: 12px 16px 2px 0; border-bottom: 1px solid var(--line); max-width: 680px; }
+.item-line .it { position: absolute; bottom: 4px; display: flex; flex-direction: column; align-items: center; font-size: 10.5px; color: var(--muted); }
+table.lol-team td { vertical-align: middle; } table.lol-team .its { white-space: nowrap; } table.lol-team .its img { margin-right: 2px; }
+table.lol-team tr.you td { background: rgba(139,123,255,.08); }

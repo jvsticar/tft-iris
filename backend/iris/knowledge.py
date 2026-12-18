@@ -61,6 +61,8 @@ class Knowledge:
         self._static = _Cached(self.settings.static_path)
         self._meta = _Cached(self.settings.meta_path)
         self.in_game = False
+        self.live_game: str | None = None   # "tft" or "lol" while a game runs
+        self.rift: Any = None               # the Summoner's Rift coach, set by the app
         self.coach = None    # set by Coach: the user's own games
 
     # ------------------------------------------------------------ data access
@@ -259,6 +261,16 @@ class Knowledge:
             raise ToolError("Game history isn't available here.")
         return self.coach.tool_game_review(match_id)
 
+    def rift_games(self, limit: int = 10) -> dict[str, Any]:
+        if self.rift is None:
+            raise ToolError("League game history isn't available here.")
+        return self.rift.tool_games(limit)
+
+    def rift_review(self, match_id: str | None = None) -> dict[str, Any]:
+        if self.rift is None:
+            raise ToolError("League game history isn't available here.")
+        return self.rift.tool_review(match_id)
+
     def item_stats(self, champion: str, held_items: list[str] | None = None) -> dict[str, Any]:
         api = self._champion(champion)
         held = [self._item(h) for h in (held_items or [])]
@@ -338,6 +350,21 @@ TOOLS: list[dict[str, Any]] = [
         }, ["kind"]),
     },
     {
+        "name": "rift_games",
+        "description": "The player's recent League of Legends (Summoner's Rift) games: champion, role, win, KDA, "
+                       "CS, issues found, plus trends (win rate, KDA, deaths per game, CS and vision per minute, "
+                       "where and how they tend to die, mistakes that repeat, champion pool).",
+        "input_schema": _obj({"limit": {"type": "integer", "description": "How many recent games (default 10)."}}, []),
+    },
+    {
+        "name": "rift_review",
+        "description": "Full review of one Summoner's Rift game from Riot's timeline: every death (time, place, "
+                       "enemies involved, gold held, objectives lost while dead), laning vs the lane opponent at "
+                       "10 and 15 minutes, objectives and where the player was for each, vision, item timings, "
+                       "unspent gold, damage share, all ten players. Without match_id, the latest game.",
+        "input_schema": _obj({"match_id": {"type": "string"}}, []),
+    },
+    {
         "name": "meta_info",
         "description": "What the data is based on: set, patch(es), number of games, ranks, how tiers are scored.",
         "input_schema": _obj({}, []),
@@ -354,6 +381,8 @@ TOOL_LABELS = {
     "meta_info": "Checking the data",
     "my_games": "Looking at your games",
     "game_review": "Reviewing your game",
+    "rift_games": "Looking at your League games",
+    "rift_review": "Reviewing your League game",
 }
 
 _TYPES = {"string": str, "integer": int, "array": list, "object": dict}
@@ -388,5 +417,6 @@ def run_tool(kb: Knowledge, name: str, args: dict[str, Any]) -> dict[str, Any]:
     handlers: dict[str, Callable[..., Any]] = {
         "stats": kb.stats, "lookup": kb.lookup, "item_stats": kb.item_stats, "meta_info": kb.meta_info,
         "my_games": kb.my_games, "game_review": kb.game_review,
+        "rift_games": kb.rift_games, "rift_review": kb.rift_review,
     }
     return handlers[name](**args)

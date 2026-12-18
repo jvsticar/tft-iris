@@ -24,6 +24,10 @@ MAX_JSON_RETRIES = 2
 IN_GAME_NOTE = ("A game is now in progress. In-game rules apply until told otherwise: act as a reference "
                 "guide, no live commands about the player's game, no augment win rates or placements.")
 OUT_OF_GAME_NOTE = "The game has ended. In-game limits no longer apply."
+LOL_IN_GAME_NOTE = ("A League of Legends game is now in progress. Riot's rules apply until told otherwise: be a "
+                    "reference only (what an item or champion does, general concepts the player asks about). No "
+                    "live instructions about their game (where to go, what to fight, when to take objectives), no "
+                    "enemy cooldown or ultimate tracking, no timers. Offer to review it after the game.")
 WRITEUP_PROMPT = """You are IRIS, a TFT coach for Master+ players. Write a post-game review from the JSON facts \
 (final board, augments in pick order with stats, the line played, economy points; computed from high-rank games).
 
@@ -35,6 +39,17 @@ contest and fit with the augments. Judge economy on levels, gold spent and, when
 (gold per round read from the screen), on interest, level timings by round, roll-downs and HP lost while rich. Skip fundamentals; this player is high elo.
 Don't invent anything the facts don't support (e.g. which augments were offered when there are no "choices").
 End with one line: "**Next game:** " and the single most useful change. Under 220 words."""
+RIFT_WRITEUP_PROMPT = """You are IRIS, a League of Legends coach for players climbing high elo. Write a post-game review \
+of one Summoner's Rift game from the JSON facts (computed from Riot's match timeline; positions are sampled each
+minute, so anything between snapshots is an estimate).
+
+Use exactly these markdown headings: "### Deaths", "### Laning", "### Map & objectives", "### Vision",
+"### Economy & build". Under each, 1-4 short bullets, each starting with "+" (done well) or "-" (cost you),
+grounded in the facts: name times (12:30), places, champions, objectives and gold. In Deaths, rank by cost (an
+objective or tower lost while dead, a shutdown, a late death) and say what the safer play was (e.g. no vision in
+the enemy jungle before Dragon, holding a back's worth of gold). Skip fundamentals; this player is good.
+Don't invent anything the facts don't support. Say "about" for estimates.
+End with one line: "**Next game:** " and the single most useful change. Under 320 words."""
 NO_KEY_MESSAGE = "Add your Claude API key in Settings (the gear icon) so I can answer."
 
 
@@ -62,17 +77,21 @@ class Iris:
         """Rebuild the client on the next message (e.g. after a new key is saved in Settings)."""
         self._client = None
 
-    def set_in_game(self, in_game: bool) -> None:
-        if in_game != self.kb.in_game:
+    def set_in_game(self, in_game: bool, game: str | None = None) -> None:
+        """game: "lol" for a League game (League's rules), anything else is TFT's."""
+        if in_game != self.kb.in_game or (in_game and game != self.kb.live_game):
             self.kb.in_game = in_game
+            self.kb.live_game = game if in_game else None
             # Delivered as a mid-conversation system message with the next user turn, which
             # keeps the cached system prompt and history intact.
-            self._pending_notes.append(IN_GAME_NOTE if in_game else OUT_OF_GAME_NOTE)
+            self._pending_notes.append((LOL_IN_GAME_NOTE if game == "lol" else IN_GAME_NOTE) if in_game
+                                       else OUT_OF_GAME_NOTE)
 
     def reset(self) -> None:
         with self._lock:
             self.messages = []
-            self._pending_notes = [IN_GAME_NOTE] if self.kb.in_game else []
+            note = LOL_IN_GAME_NOTE if self.kb.live_game == "lol" else IN_GAME_NOTE
+            self._pending_notes = [note] if self.kb.in_game else []
 
     # ------------------------------------------------------------------- chat
 
@@ -89,10 +108,28 @@ class Iris:
         facts["board"] = [f"{u['star']}* {u['name']}" + (f" ({', '.join(u['item_names'])})" if u["item_names"] else "")
                           for u in review.get("board", [])]
         facts["lobby"] = [{k: p.get(k) for k in ("placement", "you", "comp", "level")} for p in review.get("lobby", [])]
+        return self._write(WRITEUP_PROMPT, facts)
+
+    def write_rift_review(self, review: dict[str, Any]) -> str:
+        """A written review of one League game (one request, no tools)."""
+        if self.client is None:
+            raise ToolError(NO_KEY_MESSAGE)
+        facts = {k: review.get(k) for k in ("win", "queue", "champion_name", "role", "duration", "kills", "deaths",
+                                             "assists", "cs", "cs_per_min", "gold", "damage", "vision",
+                                             "time_dead_s", "costliest", "data_note")}
+        facts["sections"] = []
+        for sec in review.get("sections", []):
+            sec = {k: v for k, v in sec.items() if k not in ("diff", "kills", "presence")}
+            facts["sections"].append(sec)
+        facts["players"] = [{k: p.get(k) for k in ("you", "team", "champion_name", "role", "kills", "deaths",
+                                                   "assists", "cs", "gold", "damage", "vision")}
+                            for p in review.get("teams", [])]
+        return self._write(RIFT_WRITEUP_PROMPT, facts)
+
+    def _write(self, system: str, facts: dict[str, Any]) -> str:
         try:
             msg = self.client.messages.create(
-                model=MODEL, max_tokens=4000, system=WRITEUP_PROMPT,
-                output_config={"effort": "low"},
+                model=MODEL, max_tokens=4000, system=system, output_config={"effort": "low"},
                 messages=[{"role": "user", "content": json.dumps(facts, ensure_ascii=False)}])
         except anthropic.APIStatusError as e:
             if "credit balance" in str(e.message).lower():

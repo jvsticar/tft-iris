@@ -148,3 +148,17 @@ class RiotClient:
 
     def match(self, match_id: str) -> dict[str, Any] | None:
         return self._get(self.settings.region, f"/tft/match/v1/matches/{match_id}")
+
+    # ---- League of Legends (Summoner's Rift reviews)
+
+    def lol_match_ids(self, puuid: str, count: int = 20, start_time: int | None = None) -> list[str]:
+        return self._get(self.settings.region, f"/lol/match/v5/matches/by-puuid/{puuid}/ids",
+                         {"start": 0, "count": count, "startTime": start_time}) or []
+
+    def lol_match(self, match_id: str) -> dict[str, Any] | None:
+        return self._get(self.settings.region, f"/lol/match/v5/matches/{match_id}")
+
+    def lol_timeline(self, match_id: str) -> dict[str, Any] | None:
+        """Every player's position, gold, XP and CS each minute, plus every event (kills, wards,
+        objectives, item purchases, skill-ups)."""
+        return self._get(self.settings.region, f"/lol/match/v5/matches/{match_id}/timeline")

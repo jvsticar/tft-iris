@@ -27,13 +27,14 @@ MAX_MESSAGE_CHARS = 4000
 PAGES = {"/": "index.html", "/index.html": "index.html", "/overlay": "overlay.html"}
 WEB_FILES = {"logo.svg": "image/svg+xml", "app.css": "text/css; charset=utf-8",
              "ui.js": "text/javascript; charset=utf-8", "stats.js": "text/javascript; charset=utf-8",
+             "rift.js": "text/javascript; charset=utf-8",
              "games.js": "text/javascript; charset=utf-8", "voice.js": "text/javascript; charset=utf-8"}
 
 
 def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater | None = None,
                  library: GameData | None = None, coach: Any = None, watcher: Any = None,
                  overlay: Any = None, app_updater: Any = None, quit_app: Callable[[], None] | None = None,
-                 screen: Any = None):
+                 screen: Any = None, rift: Any = None):
     library = library or GameData(iris.kb)
 
     class Handler(BaseHTTPRequestHandler):
@@ -93,6 +94,8 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 out["new_review"] = coach.new_review
             if screen is not None:
                 out["screen"] = screen.status
+            if rift is not None:
+                out["new_rift_review"] = rift.new_review
             return out
 
         def _augments(self, q: str) -> dict[str, Any]:
@@ -140,6 +143,14 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
             elif path.startswith("/api/games/") and coach:
                 match_id = unquote(path[len("/api/games/"):])
                 self._call(lambda: {**coach.review(match_id), "writeup": coach.writeup(match_id)})
+            elif path == "/api/rift/games" and rift:
+                self._call(lambda: {**rift.games(), "riot_id": config.config.riot_id if config else None})
+            elif path.startswith("/api/rift/games/") and path.endswith("/writeup") and rift:
+                match_id = unquote(path[len("/api/rift/games/"):-len("/writeup")])
+                self._call(lambda: rift.writeup(match_id))
+            elif path.startswith("/api/rift/games/") and rift:
+                match_id = unquote(path[len("/api/rift/games/"):])
+                self._call(lambda: {**rift.review(match_id), "writeup": rift.writeup(match_id)})
             elif path == "/api/sets":
                 sets_path = iris.kb.settings.sets_path
                 sets = json.loads(sets_path.read_text(encoding="utf-8")) if sets_path.exists() else []
@@ -198,6 +209,13 @@ def make_handler(iris: Iris, config: ConfigStore | None = None, updater: Updater
                 self._json({"started": coach.sync_in_background(), **coach.sync.status})
             elif path == "/api/games/writeup" and coach:
                 self._call(lambda: coach.write_now(str(data.get("match_id") or "")))
+            elif path == "/api/rift/sync" and rift:
+                self._json({"started": rift.sync_in_background(), **rift.sync.status})
+            elif path == "/api/rift/writeup" and rift:
+                self._call(lambda: rift.write_now(str(data.get("match_id") or "")))
+            elif path == "/api/rift/seen" and rift:
+                rift.new_review = None
+                self._json({"ok": True})
             elif path == "/api/vision/test" and screen is not None:
                 folder = iris.kb.settings.data_dir.parent / "captures"
                 self._call(lambda: screen.test_capture(folder))
